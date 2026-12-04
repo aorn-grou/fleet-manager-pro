@@ -156,6 +156,7 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 31536000
     SECURE_REFERRER_POLICY = "same-origin"
     # La redirection HTTPS est faite par PythonAnywhere (« Force HTTPS »).
-    SILENCED_SYSTEM_CHECKS = ["security.W008"]
+    # Sous-domaine pythonanywhere.com : pas de HSTS sur les sous-domaines ni de pré-chargement.
+    SILENCED_SYSTEM_CHECKS = ["security.W008", "security.W005", "security.W021"]
 SESSION_COOKIE_AGE = 60 * 60 * 8
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
