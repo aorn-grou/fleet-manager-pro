@@ -16,6 +16,9 @@ Ariary, fuseau Indian/Antananarivo.
   (listes avec recherche et filtres, fiches, formulaires avec lignes, boutons de validation) ; assistant
   intelligent (9 questions, réponses calculées sur les données réelles) ; utilisateurs et rôles en ligne ;
   paramètres ; mode sombre ; adapté au téléphone. Icônes, graphiques et police servis localement.
+- **Multi-sociétés** : IMM, AROVY Healthcare, VOAHARY (logos fournis) ; véhicules et chauffeurs rattachés à une
+  société ; demande au nom d'une société et facturée à une autre ; facture préparée depuis la demande ;
+  numérotation par société émettrice (FAC-SIGLE-AAAA-NNNNN) ; facture A4 imprimable avec logo et somme en lettres.
 - Phases suivantes : interface moderne (design system), tableaux de bord, planning,
   cartographie, rapports PDF/Excel, importation, assistant intelligent.
 

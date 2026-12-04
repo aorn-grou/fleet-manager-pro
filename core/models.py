@@ -61,6 +61,31 @@ class Entreprise(models.Model):
         return obj
 
 
+class Societe(Horodatage):
+    """Société du groupe : propriétaire de véhicules, employeur de chauffeurs, émettrice ou destinataire de factures."""
+
+    nom = models.CharField(max_length=150, unique=True)
+    sigle = models.CharField(max_length=20, unique=True, help_text="Utilisé dans les numéros de facture (ex. IMM).")
+    logo = models.ImageField(upload_to="societes/", blank=True)
+    slogan = models.CharField(max_length=150, blank=True)
+    adresse = models.TextField(blank=True)
+    telephone = models.CharField("téléphone", max_length=60, blank=True)
+    email = models.EmailField("e-mail", blank=True)
+    nif = models.CharField("NIF", max_length=40, blank=True)
+    stat = models.CharField("STAT", max_length=40, blank=True)
+    rcs = models.CharField("RCS", max_length=60, blank=True)
+    banque = models.CharField("coordonnées bancaires", max_length=200, blank=True)
+    couleur = models.CharField("couleur principale", max_length=7, default="#2563EB", help_text="Code couleur, ex. #1E40AF.")
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "société"
+        ordering = ["nom"]
+
+    def __str__(self):
+        return self.nom if self.nom.upper().startswith(self.sigle.upper()) else f"{self.sigle} — {self.nom}"
+
+
 class Parametre(models.Model):
     """Paramètre métier configurable par l'administrateur (jamais codé en dur)."""
 
@@ -134,6 +159,16 @@ class SequenceDocument(models.Model):
         "avoir": "AV", "paiement": "PAI", "ravitaillement": "RAV", "rechargement": "REC",
         "incident": "INC", "transaction": "TRX",
     }
+
+    @classmethod
+    def prochain_pour(cls, code, prefixe):
+        """Numéro suivant pour une séquence propre (ex. une par société émettrice)."""
+        annee = timezone.localdate().year
+        with transaction.atomic():
+            seq, _ = cls.objects.select_for_update().get_or_create(code=code[:20], annee=annee, defaults={"prefixe": prefixe[:20]})
+            seq.dernier_numero += 1
+            seq.save(update_fields=["dernier_numero"])
+            return f"{seq.prefixe}-{annee}-{seq.dernier_numero:0{seq.longueur}d}"
 
     @classmethod
     def prochain(cls, code):

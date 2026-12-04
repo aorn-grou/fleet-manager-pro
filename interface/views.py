@@ -210,6 +210,9 @@ def action(request, cle, pk, nom):
         messages.success(request, actions_metier.executer(nom, request, obj))
     except ValidationError as e:
         _messages_erreur(request, e)
+    nouvelle = request.session.pop("fm_facture_creee", None)
+    if nouvelle:
+        return redirect("fiche", cle="factures", pk=nouvelle)
     return redirect("fiche", cle=cle, pk=pk)
 
 
@@ -403,3 +406,29 @@ def parametres(request):
         return redirect("parametres")
     refs = [m for m in MODULES if m.reference and request.user.has_perm(m.perm("view"))]
     return render(request, "interface/parametres.html", {"form": form, "refs": refs, "titre": "Paramètres"})
+
+
+@login_required
+def facture_imprimer(request, pk):
+    from finances.models import Facture
+    from .lettres import en_lettres
+
+    if not request.user.has_perm("finances.view_facture"):
+        raise PermissionDenied
+    f = get_object_or_404(Facture.objects.select_related("societe_emettrice", "societe_cliente", "client"), pk=pk)
+    return render(request, "interface/facture_imprimer.html", {
+        "f": f, "em": f.societe_emettrice, "dest": f.destinataire, "lignes": f.lignes.all(),
+        "lettres": en_lettres(abs(f.total)).capitalize(), "titre": str(f)})
+
+
+def logo_societe(request, pk):
+    """Logo d'une société (public : il figure sur les factures). Les autres documents restent privés."""
+    from django.http import FileResponse
+    from core.models import Societe
+
+    s = get_object_or_404(Societe, pk=pk)
+    if not s.logo:
+        raise Http404
+    rep = FileResponse(s.logo.open("rb"))
+    rep["Cache-Control"] = "public, max-age=3600"
+    return rep

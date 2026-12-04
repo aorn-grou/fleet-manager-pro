@@ -16,7 +16,7 @@ from django.db import models, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from core.models import Departement, Horodatage, JournalActivite, SequenceDocument
+from core.models import Departement, Horodatage, JournalActivite, SequenceDocument, Societe
 from parc.models import Chauffeur, Vehicule
 
 ARGENT = dict(max_digits=14, decimal_places=2)
@@ -79,7 +79,14 @@ class Facture(Horodatage):
     numero = models.CharField("numéro définitif", max_length=30, unique=True, null=True, blank=True, editable=False)
     date = models.DateField(default=timezone.localdate)
     echeance = models.DateField("date d'échéance", null=True, blank=True)
-    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="factures")
+    societe_emettrice = models.ForeignKey(Societe, verbose_name="société émettrice", null=True, blank=True, on_delete=models.PROTECT,
+                                          related_name="factures_emises", help_text="Son logo et ses coordonnées figurent sur la facture.")
+    societe_cliente = models.ForeignKey(Societe, verbose_name="société facturée", null=True, blank=True, on_delete=models.PROTECT,
+                                        related_name="factures_recues")
+    client = models.ForeignKey(Client, verbose_name="client externe", null=True, blank=True, on_delete=models.PROTECT,
+                               related_name="factures", help_text="À remplir seulement si la facture ne va pas à une société du groupe.")
+    demande = models.ForeignKey("deplacements.DemandeDeplacement", null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="factures", editable=False)
     departement = models.ForeignKey(Departement, verbose_name="service", null=True, blank=True, on_delete=models.SET_NULL)
     remise = models.DecimalField("remise (Ar)", **ARGENT, default=0, validators=[MinValueValidator(0)])
     taxe = models.ForeignKey(Taxe, null=True, blank=True, on_delete=models.PROTECT)
@@ -105,6 +112,16 @@ class Facture(Horodatage):
         return self.numero or f"Brouillon n°{self.pk or '—'}"
 
     @property
+    def destinataire(self):
+        return self.societe_cliente or self.client
+
+    def clean(self):
+        if not self.societe_cliente_id and not self.client_id:
+            raise ValidationError("Choisissez la société facturée (ou, à défaut, un client externe).")
+        if self.societe_cliente_id and self.client_id:
+            raise ValidationError("Choisissez soit une société facturée, soit un client externe, pas les deux.")
+
+    @property
     def reste_a_payer(self):
         return max(self.total - self.montant_paye, ZERO)
 
@@ -125,9 +142,9 @@ class Facture(Horodatage):
 
     def save(self, *args, **kwargs):
         if self.pk and self.statut != "brouillon":
-            ancien = Facture.objects.filter(pk=self.pk).values("client_id", "remise", "taxe_id", "date").first()
-            if ancien and (ancien["client_id"], ancien["remise"], ancien["taxe_id"], ancien["date"]) != (
-                    self.client_id, self.remise, self.taxe_id, self.date):
+            champs = ("client_id", "societe_cliente_id", "societe_emettrice_id", "remise", "taxe_id", "date")
+            ancien = Facture.objects.filter(pk=self.pk).values(*champs).first()
+            if ancien and tuple(ancien[c] for c in champs) != tuple(getattr(self, c) for c in champs):
                 raise ValidationError("Facture validée : modification interdite. Établissez un avoir.")
         super().save(*args, **kwargs)
 
@@ -136,9 +153,14 @@ class Facture(Horodatage):
             raise ValidationError("Seule une facture en brouillon peut être validée.")
         if not self.lignes.exists():
             raise ValidationError("La facture ne contient aucune ligne.")
+        if not self.societe_emettrice_id:
+            raise ValidationError("Choisissez la société émettrice avant de valider (son logo figurera sur la facture).")
+        self.clean()
         with transaction.atomic():
             self.recalculer()
-            self.numero = SequenceDocument.prochain("avoir" if self.est_avoir else "facture")
+            self.numero = SequenceDocument.prochain_pour(
+                ("avoir" if self.est_avoir else "facture") + f"-{self.societe_emettrice_id}",
+                ("AV-" if self.est_avoir else "FAC-") + self.societe_emettrice.sigle.upper())
             self.statut, self.valide_par, self.valide_le = "non_payee", utilisateur, timezone.now()
             self.maj_paiements()
             self.save()
@@ -167,7 +189,8 @@ class Facture(Horodatage):
         if self.statut in ("brouillon", "annulee"):
             raise ValidationError("Un avoir ne s'établit que sur une facture validée.")
         with transaction.atomic():
-            avoir = Facture.objects.create(client=self.client, departement=self.departement, est_avoir=True,
+            avoir = Facture.objects.create(client=self.client, societe_cliente=self.societe_cliente,
+                                           societe_emettrice=self.societe_emettrice, departement=self.departement, est_avoir=True,
                                            facture_origine=self, observations=f"Avoir sur {self.numero} : {motif}",
                                            cree_par=utilisateur)
             for l in self.lignes.all():

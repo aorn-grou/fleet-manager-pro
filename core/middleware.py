@@ -31,7 +31,7 @@ class QuestionSecreteObligatoire:
     """Tout utilisateur connecté doit définir sa question secrète avant d'utiliser le logiciel."""
 
     LIBRES = ("/securite/", "/admin/logout", "/deconnexion", "/static/", "/connexion", "/admin/login",
-              "/installation", "/mot-de-passe-oublie", "/manifest.webmanifest", "/sw.js", "/hors-ligne")
+              "/installation", "/mot-de-passe-oublie", "/manifest.webmanifest", "/sw.js", "/hors-ligne", "/societes/")
 
     def __init__(self, get_response):
         self.get_response = get_response

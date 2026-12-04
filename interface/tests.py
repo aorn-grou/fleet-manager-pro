@@ -111,3 +111,38 @@ class RechercheEtApplication(Interface):
     def test_pages_erreur_et_mot_de_passe(self):
         self.assertEqual(self.client.get("/securite/mot-de-passe/").status_code, 200)
         self.assertContains(self.client.get("/m/inexistant/"), "Page introuvable", status_code=404)
+
+
+class Societes(Interface):
+    def test_demande_d_une_societe_facturee_a_une_autre(self):
+        from core.models import Societe
+        from deplacements.models import Deplacement
+        from finances.models import Facture
+        from parc.models import Chauffeur
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMM")
+        arovy = Societe.objects.create(nom="AROVY Healthcare", sigle="AROVY")
+        c = Chauffeur.objects.create(matricule="C1", nom="Rabe", numero_permis="P1", societe=arovy)
+        t = timezone.now()
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=8),
+                                              lieu_depart="Tana", destination="Antsirabe", motif="Mission",
+                                              vehicule_demande=self.v, chauffeur=c, societe=imm, societe_facturee=arovy, statut="reservee")
+        Deplacement.objects.create(demande=d, vehicule=self.v, chauffeur=c, depart_reel=t, km_depart=0, km_retour=340,
+                                   retour_reel=t + timedelta(hours=8))
+        d.refresh_from_db()
+        r = self.client.post(f"/m/demandes/{d.pk}/action/preparer_facture/")
+        f = Facture.objects.get(demande=d)
+        self.assertRedirects(r, f"/m/factures/{f.pk}/", fetch_redirect_response=False)
+        self.assertEqual((f.societe_emettrice, f.societe_cliente, f.total), (imm, arovy, Decimal("1700000")))
+        self.client.post(f"/m/factures/{f.pk}/action/valider_facture/")
+        f.refresh_from_db()
+        self.assertTrue(f.numero.startswith("FAC-IMM-"))
+        page = self.client.get(f"/factures/{f.pk}/imprimer/")
+        self.assertContains(page, "AROVY Healthcare")
+        self.assertContains(page, "Un million sept cent mille ariary")
+        self.assertEqual(self.client.get("/m/societes/").status_code, 200)
+        self.assertContains(self.client.get(f"/m/vehicules/?societe={imm.pk}"), "0 élément")
+
+    def test_facture_sans_destinataire_refusee(self):
+        r = self.client.post("/m/factures/nouveau/", {"date": "2026-12-04", "remise": "0", "l0-TOTAL_FORMS": "0",
+                                                       "l0-INITIAL_FORMS": "0", "l0-MIN_NUM_FORMS": "0", "l0-MAX_NUM_FORMS": "1000"})
+        self.assertContains(r, "Choisissez la société facturée")

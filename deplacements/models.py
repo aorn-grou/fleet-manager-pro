@@ -7,7 +7,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 
-from core.models import Departement, Horodatage, SequenceDocument
+from core.models import Departement, Horodatage, SequenceDocument, Societe
 from parc.models import Chauffeur, Vehicule
 
 ARGENT = dict(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("0"))])
@@ -22,8 +22,13 @@ class DemandeDeplacement(Horodatage):
 
     numero = models.CharField("numéro", max_length=30, unique=True, editable=False)
     demandeur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="demandes_deplacement")
+    societe = models.ForeignKey(Societe, verbose_name="au nom de la société", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="demandes", help_text="Société qui émettra la facture.")
+    societe_facturee = models.ForeignKey(Societe, verbose_name="société facturée", null=True, blank=True, on_delete=models.PROTECT,
+                                         related_name="demandes_facturees", help_text="Société qui paiera (peut être une autre société).")
     departement = models.ForeignKey(Departement, verbose_name="service", null=True, blank=True, on_delete=models.SET_NULL)
-    client = models.ForeignKey("finances.Client", null=True, blank=True, on_delete=models.SET_NULL)
+    client = models.ForeignKey("finances.Client", verbose_name="client externe", null=True, blank=True, on_delete=models.SET_NULL,
+                               help_text="Seulement si la facture va à un client hors des sociétés.")
     depart_prevu = models.DateTimeField("départ prévu")
     retour_prevu = models.DateTimeField("retour prévu")
     lieu_depart = models.CharField("lieu de départ", max_length=200)

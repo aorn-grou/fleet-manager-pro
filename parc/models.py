@@ -8,7 +8,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils import timezone
 
-from core.models import Departement, Horodatage
+from core.models import Departement, Horodatage, Societe
 
 ARGENT = dict(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("0"))])
 
@@ -88,6 +88,8 @@ class Vehicule(Horodatage):
         "Chauffeur", verbose_name="chauffeur remplaçant", null=True, blank=True,
         on_delete=models.SET_NULL, related_name="vehicules_remplacant",
     )
+    societe = models.ForeignKey(Societe, verbose_name="société propriétaire", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="vehicules")
     departement = models.ForeignKey(Departement, verbose_name="service", null=True, blank=True, on_delete=models.SET_NULL)
     etat_general = models.CharField("état général", max_length=10, choices=ETATS, default="bon")
     statut = models.CharField(max_length=15, choices=STATUTS, default="disponible", db_index=True)
@@ -141,6 +143,8 @@ class Chauffeur(Horodatage):
     date_delivrance_permis = models.DateField("date de délivrance", null=True, blank=True)
     date_expiration_permis = models.DateField("date d'expiration du permis", null=True, blank=True)
     annees_experience = models.PositiveSmallIntegerField("années d'expérience", default=0)
+    societe = models.ForeignKey(Societe, verbose_name="société employeur", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="chauffeurs")
     departement = models.ForeignKey(Departement, verbose_name="service", null=True, blank=True, on_delete=models.SET_NULL)
     utilisateur = models.OneToOneField(
         settings.AUTH_USER_MODEL, verbose_name="compte utilisateur", null=True, blank=True,

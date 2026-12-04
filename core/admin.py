@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from .models import (DemandeApprobation, Departement, Document, Entreprise, JournalActivite, LotImportation,
                      ModeleRapport, Notification, Parametre, PropositionAutomatique, QuestionSecrete,
-                     RegleAutomatisation, SequenceDocument, TentativeConnexion)
+                     RegleAutomatisation, SequenceDocument, Societe, TentativeConnexion)
 
 admin.site.site_header = "Fleet Manager Pro — MMT"
 admin.site.site_title = "Fleet Manager Pro"
@@ -123,3 +123,9 @@ class TentativeAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+@admin.register(Societe)
+class SocieteAdmin(AuteurMixin, admin.ModelAdmin):
+    list_display = ("sigle", "nom", "telephone", "nif", "active")
+    search_fields = ("nom", "sigle")

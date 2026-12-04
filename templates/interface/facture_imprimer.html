@@ -1,0 +1,76 @@
+{% load static fleet %}<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% if f.est_avoir %}Avoir{% else %}Facture{% endif %} {{ f }}</title>
+<link rel="stylesheet" href="{% static 'vendor/inter.css' %}">
+<style>
+@page{size:A4;margin:14mm}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#0F172A;background:#E5E9F0;font-size:12.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.barre{position:sticky;top:0;display:flex;gap:10px;justify-content:center;padding:12px;background:#0F172A}
+.barre button,.barre a{font:600 14px Inter,sans-serif;padding:10px 18px;border-radius:10px;border:0;cursor:pointer;text-decoration:none}
+.barre .p{background:linear-gradient(135deg,#2563EB,#6366F1);color:#fff}.barre .s{background:#1E293B;color:#E2E8F0}
+.page{width:210mm;min-height:297mm;margin:18px auto;background:#fff;padding:16mm 15mm;box-shadow:0 10px 40px rgba(15,23,42,.18);position:relative}
+.bande{position:absolute;left:0;right:0;top:0;height:6px;background:var(--c)}
+.tete{display:flex;justify-content:space-between;gap:20px;align-items:flex-start}
+.tete img{max-height:70px;max-width:230px;object-fit:contain}
+.em{font-size:11.5px;color:#475569;line-height:1.55;margin-top:8px}
+.em b{color:#0F172A;font-size:13px}
+.titre{text-align:right}
+.titre h1{margin:0;font-size:28px;letter-spacing:-.02em;color:var(--c)}
+.titre .num{font-size:15px;font-weight:700;margin-top:4px}
+.titre .brouillon{display:inline-block;margin-top:6px;background:#FEF3C7;color:#92400E;font-weight:700;padding:3px 10px;border-radius:999px;font-size:11px}
+.meta{margin-top:6px;color:#475569;line-height:1.6}
+.blocs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:26px 0 18px}
+.bloc{border:1px solid #E2E8F0;border-radius:10px;padding:12px 14px}
+.bloc h3{margin:0 0 6px;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:#64748B}
+.bloc .n{font-weight:700;font-size:14px}
+.bloc .d{color:#475569;line-height:1.55;font-size:11.5px}
+table{width:100%;border-collapse:collapse}
+th{background:var(--c);color:#fff;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:9px 10px}
+th.r,td.r{text-align:right;white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #E2E8F0;vertical-align:top}
+tbody tr:nth-child(even) td{background:#F8FAFC}
+.totaux{margin-left:auto;width:290px;margin-top:14px}
+.totaux div{display:flex;justify-content:space-between;padding:6px 10px}
+.totaux .tot{background:var(--c);color:#fff;font-weight:800;font-size:15px;border-radius:8px;margin-top:4px}
+.lettres{margin-top:18px;padding:10px 14px;background:#F8FAFC;border-left:3px solid var(--c);border-radius:6px}
+.pied{position:absolute;left:15mm;right:15mm;bottom:12mm;border-top:1px solid #E2E8F0;padding-top:8px;font-size:10px;color:#64748B;text-align:center;line-height:1.5}
+.sign{display:flex;justify-content:flex-end;margin-top:34px}.sign div{width:240px;text-align:center;color:#475569}
+.sign div span{display:block;margin-top:60px;border-top:1px solid #CBD5E1;padding-top:6px}
+@media print{body{background:#fff}.barre{display:none}.page{margin:0;box-shadow:none;width:auto;min-height:auto;padding:0}.bande{top:-14mm}.pied{position:fixed;bottom:0;left:0;right:0}}
+</style></head>
+<body style="--c:{{ em.couleur|default:'#2563EB' }}">
+<div class="barre"><button class="p" onclick="window.print()">🖨️ Imprimer ou enregistrer en PDF</button><a class="s" href="/m/factures/{{ f.pk }}/">← Retour à la facture</a></div>
+<div class="page"><div class="bande"></div>
+  <div class="tete">
+    <div>{% if em and em.logo %}<img src="{% url 'logo_societe' em.pk %}" alt="{{ em.nom }}">{% endif %}
+      <div class="em">{% if em %}<b>{{ em.nom }}</b>{% if em.slogan %} — {{ em.slogan }}{% endif %}<br>{{ em.adresse|linebreaksbr }}
+        {% if em.telephone %}<br>Tél. : {{ em.telephone }}{% endif %}{% if em.email %} · {{ em.email }}{% endif %}
+        {% if em.nif %}<br>NIF : {{ em.nif }}{% endif %}{% if em.stat %} · STAT : {{ em.stat }}{% endif %}{% if em.rcs %} · RCS : {{ em.rcs }}{% endif %}
+      {% else %}<b>Société émettrice à choisir</b>{% endif %}</div></div>
+    <div class="titre"><h1>{% if f.est_avoir %}AVOIR{% else %}FACTURE{% endif %}</h1>
+      <div class="num">{% if f.numero %}N° {{ f.numero }}{% endif %}</div>
+      {% if f.statut == "brouillon" %}<div class="brouillon">BROUILLON — non valable</div>{% endif %}
+      {% if f.statut == "annulee" %}<div class="brouillon" style="background:#FEE2E2;color:#B91C1C">ANNULÉE</div>{% endif %}
+      <div class="meta">Date : {{ f.date|date:"d/m/Y" }}{% if f.echeance %}<br>Échéance : {{ f.echeance|date:"d/m/Y" }}{% endif %}
+        {% if f.demande %}<br>Réf. demande : {{ f.demande.numero }}{% endif %}{% if f.facture_origine %}<br>Sur facture : {{ f.facture_origine.numero }}{% endif %}</div></div>
+  </div>
+  <div class="blocs">
+    <div class="bloc"><h3>Facturé à</h3>{% if dest %}<div class="n">{{ dest.nom }}</div><div class="d">{{ dest.adresse|default:""|linebreaksbr }}
+      {% if dest.telephone %}<br>Tél. : {{ dest.telephone }}{% endif %}{% if dest.nif %}<br>NIF : {{ dest.nif }}{% endif %}{% if dest.stat %} · STAT : {{ dest.stat }}{% endif %}</div>{% else %}<div class="d">—</div>{% endif %}</div>
+    <div class="bloc"><h3>Objet</h3><div class="d">{{ f.observations|default:"Prestations de transport et mise à disposition de véhicules"|linebreaksbr }}</div></div>
+  </div>
+  <table><thead><tr><th>Désignation</th><th class="r">Quantité</th><th class="r">Prix unitaire</th><th class="r">Montant</th></tr></thead>
+    <tbody>{% for l in lignes %}<tr><td>{{ l.description }}</td><td class="r">{{ l.quantite|floatformat:"-2" }}</td><td class="r">{{ l.prix_unitaire|ariary }}</td><td class="r">{{ l.montant|ariary }}</td></tr>{% endfor %}</tbody></table>
+  <div class="totaux">
+    <div><span>Total hors taxe</span><b>{{ f.montant_ht|ariary }}</b></div>
+    {% if f.remise %}<div><span>Remise</span><b>− {{ f.remise|ariary }}</b></div>{% endif %}
+    {% if f.montant_taxe %}<div><span>Taxe ({{ f.taux_taxe|floatformat:"-2" }} %)</span><b>{{ f.montant_taxe|ariary }}</b></div>{% endif %}
+    <div class="tot"><span>Total à payer</span><span>{{ f.total|ariary }}</span></div>
+    {% if f.montant_paye %}<div><span>Déjà payé</span><b>{{ f.montant_paye|ariary }}</b></div><div><span>Reste à payer</span><b>{{ f.reste_a_payer|ariary }}</b></div>{% endif %}
+  </div>
+  <div class="lettres">Arrêtée la présente {% if f.est_avoir %}note d'avoir{% else %}facture{% endif %} à la somme de : <b>{{ lettres }} ariary</b>.</div>
+  <div class="sign"><div>Pour {{ em.nom|default:"la société" }}<span>Signature et cachet</span></div></div>
+  <div class="pied">{% if em %}{{ em.nom }}{% if em.banque %} · {{ em.banque }}{% endif %}{% endif %} · Document édité avec Fleet Manager Pro</div>
+</div>
+{% if request.GET.imprimer %}<script>window.onload=function(){window.print()}</script>{% endif %}
+</body></html>

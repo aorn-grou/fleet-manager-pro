@@ -68,6 +68,8 @@ def valeur(obj, nom):
         return v.strftime("%d/%m/%Y")
     if isinstance(v, int) and nom.startswith("km") or nom in ("kilometrage", "distance_reelle"):
         return f"{v:,} km".replace(",", " ")
+    if nom == "logo" and v and obj._meta.model_name == "societe":
+        return format_html('<img src="/societes/{}/logo/" alt="" style="height:38px;max-width:140px;object-fit:contain">', obj.pk)
     if isinstance(v, (models.fields.files.FieldFile,)):
         return format_html('<span class="vide">fichier joint</span>') if v else "—"
     if isinstance(v, list):

@@ -187,7 +187,9 @@ class Deplacements(Base):
 
 class Facturation(Base):
     def facture(self):
-        f = Facture.objects.create(client=Client.objects.create(nom="Service Logistique"))
+        from core.models import Societe
+        em, _ = Societe.objects.get_or_create(sigle="IMM", defaults={"nom": "Institut Médical de Madagascar"})
+        f = Facture.objects.create(client=Client.objects.create(nom="Service Logistique"), societe_emettrice=em)
         LigneFacture.objects.create(facture=f, description="Déplacement Tana–Antsirabe", quantite=170, prix_unitaire=5000)
         f.recalculer()
         f.save()
@@ -198,7 +200,7 @@ class Facturation(Base):
         self.assertIsNone(f.numero)
         self.assertEqual(f.total, Decimal("850000"))
         f.valider(self.user)
-        self.assertTrue(f.numero.startswith("FAC-"))
+        self.assertTrue(f.numero.startswith("FAC-IMM-"))
         f2 = self.facture()
         f2.valider(self.user)
         self.assertNotEqual(f.numero, f2.numero)

@@ -74,6 +74,38 @@ def refuser_demande(request, d):
     return "Demande refusée."
 
 
+def _facturable(d):
+    dep = getattr(d, "deplacement", None)
+    return (d.statut in ("retour", "validee") and dep is not None and dep.cout is not None
+            and not d.factures.exclude(statut="annulee").exists())
+
+
+def preparer_facture(request, d):
+    """Facture en brouillon : émise au nom de la société de la demande, adressée à la société facturée."""
+    from finances.models import Facture, LigneFacture
+
+    if not d.societe_id:
+        raise ValidationError("Indiquez d'abord « au nom de la société » sur la demande (Modifier).")
+    if not d.societe_facturee_id and not d.client_id:
+        raise ValidationError("Indiquez d'abord la société facturée (ou un client externe) sur la demande.")
+    dep = d.deplacement
+    with transaction.atomic():
+        f = Facture.objects.create(societe_emettrice=d.societe, societe_cliente=d.societe_facturee, client=d.client,
+                                   departement=d.departement, demande=d, cree_par=request.user,
+                                   observations=f"Demande {d.numero} — {d.lieu_depart} → {d.destination}")
+        LigneFacture.objects.create(facture=f, deplacement=dep, quantite=dep.distance_reelle, prix_unitaire=dep.tarif_km_applique,
+                                    description=f"Déplacement {d.lieu_depart} – {d.destination} du {dep.depart_reel:%d/%m/%Y}, "
+                                                f"véhicule {dep.vehicule.immatriculation} (kilomètres parcourus)")
+        if dep.frais_supplementaires:
+            LigneFacture.objects.create(facture=f, quantite=1, prix_unitaire=dep.frais_supplementaires,
+                                        description="Frais supplémentaires du déplacement")
+        f.recalculer()
+        f.save()
+        JournalActivite.ecrire("creation", f, request.user, module="finances", motif=f"Facture préparée depuis {d.numero}")
+    request.session["fm_facture_creee"] = f.pk
+    return f"Facture préparée en brouillon ({f.total:,.0f} Ar) : vérifiez-la dans Facturation puis validez-la.".replace(",", " ")
+
+
 # --- Carburant ---------------------------------------------------------------
 def valider_ravitaillement(request, r, force=False):
     from carburant.services import valider_ravitaillement as valider
@@ -129,6 +161,8 @@ ACTIONS = {a.nom: a for a in [
       lambda o: o.statut == "en_attente", approuver_demande, confirmation="Approuver cette demande ?"),
     A("refuser_demande", "Refuser", "x", "danger", "deplacements.change_demandedeplacement",
       lambda o: o.statut in ("brouillon", "en_attente"), refuser_demande, motif=True),
+    A("preparer_facture", "Préparer la facture", "receipt", "primaire", "finances.add_facture",
+      _facturable, preparer_facture),
     A("valider_ravitaillement", "Valider", "check", "succes", "carburant.change_ravitaillement",
       lambda o: o.statut == "brouillon", valider_ravitaillement),
     A("valider_ravitaillement_force", "J'ai vérifié les anomalies : valider", "shield-check", "neutre",

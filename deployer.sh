@@ -8,6 +8,7 @@ pip install -q -r requirements.txt
 mkdir -p donnees
 python manage.py migrate --noinput
 python manage.py init_fleet
+python manage.py init_societes
 python manage.py collectstatic --noinput -v0
 python manage.py check --deploy --fail-level ERROR
 touch /var/www/$(whoami)_pythonanywhere_com_wsgi.py
