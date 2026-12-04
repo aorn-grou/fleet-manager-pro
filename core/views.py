@@ -1,4 +1,5 @@
 """Première installation : création du compte administrateur en ligne (une seule fois)."""
+from django.contrib import admin
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.models import Group
 from django.db import transaction
@@ -31,4 +32,5 @@ def installation(request):
                                    reference=user.username, motif="Premier administrateur créé en ligne")
         login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         return redirect("/admin/")
-    return render(request, "core/installation.html", {"form": form, "title": "Créer le compte administrateur"})
+    contexte = {**admin.site.each_context(request), "form": form, "title": "Créer le compte administrateur"}
+    return render(request, "core/installation.html", contexte)
