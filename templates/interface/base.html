@@ -18,13 +18,15 @@
     </div>
     <nav class="menu-defile">
       {% for s in menu %}
-        <div class="menu-section">{{ s.titre }}</div>
+        <div class="menu-groupe" style="--c:{{ s.couleur }}">
+        <div class="menu-section"><i class="puce"></i>{{ s.titre }}</div>
         {% for l in s.liens %}
-        <a class="lien{% if l.actif %} actif{% endif %}" href="{{ l.url }}" title="{{ l.libelle }}"><i data-lucide="{{ l.icone }}"></i><span>{{ l.libelle }}</span>{% if l.url == "/notifications/" and nb_notifs %}<em class="pastille">{{ nb_notifs }}</em>{% endif %}</a>
+        <a class="lien{% if l.actif %} actif{% endif %}" href="{{ l.url }}" data-tip="{{ l.libelle }}" aria-label="{{ l.libelle }}"><span class="ic-menu"><i data-lucide="{{ l.icone }}"></i></span><span class="txt">{{ l.libelle }}</span>{% if l.url == "/notifications/" and nb_notifs %}<em class="pastille">{{ nb_notifs }}</em>{% endif %}</a>
         {% endfor %}
+        </div>
       {% endfor %}
     </nav>
-    <div class="menu-pied"><button type="button" class="replier" onclick="fmReplier()"><i data-lucide="panel-left-close"></i><span>Réduire le menu</span></button></div>
+    <div class="menu-pied"><button type="button" class="replier" onclick="fmReplier()"><span class="ic-menu"><i data-lucide="panel-left-close"></i></span><span class="txt">Réduire le menu</span></button></div>
   </aside>
   <div class="voile" onclick="document.body.classList.remove('menu-ouvert')"></div>
   <div class="principal">

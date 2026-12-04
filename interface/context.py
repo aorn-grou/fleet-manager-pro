@@ -1,6 +1,10 @@
 """Menu filtré selon les droits, compteur de notifications."""
 from .registre import MENU, PAR_CLE
 
+# Couleur de chaque catégorie du menu
+COULEURS = {"Vue générale": "#60A5FA", "Gestion du parc": "#818CF8", "Déplacements": "#22D3EE", "Carburant": "#34D399",
+            "Maintenance": "#FBBF24", "Finances": "#F472B6", "Administration": "#A78BFA"}
+
 
 def interface(request):
     user = getattr(request, "user", None)
@@ -26,5 +30,5 @@ def interface(request):
             actif = chemin == url if url == "/" else chemin.startswith(url)
             liens.append({"libelle": libelle, "icone": icone, "url": url, "actif": actif})
         if liens:
-            sections.append({"titre": titre, "liens": liens})
+            sections.append({"titre": titre, "liens": liens, "couleur": COULEURS.get(titre, "#60A5FA")})
     return {"menu": sections, "nb_notifs": user.notifications.filter(lue=False).count()}

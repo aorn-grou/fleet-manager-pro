@@ -29,20 +29,40 @@ svg.lucide{width:18px;height:18px;stroke-width:2;flex-shrink:0}
 .menu-tete img{width:38px;height:38px;border-radius:11px;background:#fff;padding:4px;object-fit:contain;flex-shrink:0}
 .menu-tete .nom{font-weight:700;color:#fff;font-size:16px;white-space:nowrap;line-height:1.15}
 .menu-tete .nom small{display:block;font-weight:500;color:#7C8BA5;font-size:11.5px}
-.menu-defile{flex:1;overflow-y:auto;padding:10px 12px 20px;scrollbar-width:thin;scrollbar-color:#24314d transparent}
-.menu-section{font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5F6F8C;padding:16px 10px 6px;white-space:nowrap}
-.menu a.lien{display:flex;align-items:center;gap:11px;padding:8px 10px;margin:1px 0;border-radius:10px;color:#B8C4D9;font-weight:500;font-size:14px;white-space:nowrap;position:relative;transition:background .15s,color .15s}
-.menu a.lien:hover{background:rgba(255,255,255,.06);color:#fff}
-.menu a.lien.actif{background:linear-gradient(90deg,rgba(37,99,235,.95),rgba(99,102,241,.85));color:#fff;box-shadow:0 6px 18px -8px rgba(37,99,235,.8)}
-.menu a.lien .pastille{margin-left:auto;background:var(--rouge);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px}
-.menu-pied{padding:12px;border-top:1px solid rgba(255,255,255,.06)}
-.menu-pied button{width:100%;display:flex;align-items:center;gap:10px;background:transparent;border:0;color:#7C8BA5;padding:8px 10px;border-radius:10px;cursor:pointer;font:inherit;font-size:13px}
-.menu-pied button:hover{background:rgba(255,255,255,.06);color:#fff}
-body.replie .menu{width:76px}
-body.replie .menu .nom,body.replie .menu-section,body.replie .menu a.lien span,body.replie .menu-pied span{display:none}
-body.replie .menu a.lien{justify-content:center}
-body.replie .menu a.lien .pastille{position:absolute;top:2px;right:6px;padding:0 5px;font-size:10px}
-body.replie .principal{margin-left:76px}
+.menu-defile{flex:1;overflow-y:auto;padding:4px 12px 20px;scrollbar-width:thin;scrollbar-color:#24314d transparent}
+.menu-section{display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#6B7A96;padding:18px 10px 7px;white-space:nowrap}
+.menu-section .puce{width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)}
+.menu a.lien{display:flex;align-items:center;gap:12px;padding:6px 10px 6px 6px;margin:2px 0;border-radius:12px;color:#B8C4D9;font-weight:500;font-size:14px;white-space:nowrap;position:relative;
+  border:1px solid transparent;transition:background .2s,color .2s,border-color .2s,transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s}
+.menu .ic-menu{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;color:var(--c);
+  background:color-mix(in srgb,var(--c) 13%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent);
+  transition:background .2s,color .2s,transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .2s,border-color .2s}
+.menu .ic-menu svg{width:17px;height:17px}
+.menu a.lien:hover{color:#fff;background:color-mix(in srgb,var(--c) 10%,rgba(255,255,255,.03));border-color:color-mix(in srgb,var(--c) 28%,transparent);transform:translateX(4px)}
+.menu a.lien:hover .ic-menu{background:var(--c);color:#0F172A;border-color:var(--c);transform:scale(1.08) rotate(-6deg);box-shadow:0 6px 16px -4px color-mix(in srgb,var(--c) 70%,transparent)}
+.menu a.lien:active{transform:translateX(4px) scale(.98)}
+.menu a.lien.actif{color:#fff;border-color:color-mix(in srgb,var(--c) 55%,transparent);
+  background:linear-gradient(90deg,color-mix(in srgb,var(--c) 34%,transparent),color-mix(in srgb,var(--c) 8%,transparent));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 8px 22px -12px var(--c)}
+.menu a.lien.actif::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--c);box-shadow:0 0 12px var(--c)}
+.menu a.lien.actif .ic-menu{background:var(--c);color:#0F172A;border-color:var(--c);box-shadow:0 6px 16px -4px color-mix(in srgb,var(--c) 75%,transparent)}
+.menu a.lien .pastille{margin-left:auto;background:var(--rouge);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:1px 7px;font-style:normal;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.55)}50%{box-shadow:0 0 0 5px rgba(239,68,68,0)}}
+.menu-pied{padding:10px 12px;border-top:1px solid rgba(255,255,255,.06);--c:#94A3B8}
+.menu-pied button{width:100%;display:flex;align-items:center;gap:12px;background:transparent;border:1px solid transparent;color:#8A9AB4;padding:6px 10px 6px 6px;border-radius:12px;cursor:pointer;font:inherit;font-size:13px;transition:all .2s}
+.menu-pied button:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.08);color:#fff}
+body.replie .menu{width:80px}
+body.replie .menu .nom,body.replie .menu-section,body.replie .menu .txt{display:none}
+body.replie .menu-groupe{padding-top:8px;margin-top:8px;border-top:1px solid rgba(255,255,255,.06)}
+body.replie .menu-groupe:first-child{border-top:0;margin-top:0}
+body.replie .menu a.lien,body.replie .menu-pied button{justify-content:center;padding:6px}
+body.replie .menu a.lien:hover,body.replie .menu a.lien:active{transform:none}
+body.replie .menu a.lien.actif::before{left:-12px}
+body.replie .menu a.lien .pastille{position:absolute;top:0;right:4px;padding:0 5px;font-size:10px}
+body.replie .menu a.lien:hover::after{content:attr(data-tip);position:fixed;left:88px;transform:translateY(0);background:#0B1220;color:#fff;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);
+  padding:7px 12px;border-radius:10px;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 10px 24px -8px rgba(0,0,0,.6);pointer-events:none;z-index:100}
+body.replie .menu-defile{overflow-x:visible}
+body.replie .principal{margin-left:80px}
 .principal{flex:1;margin-left:var(--menu);min-width:0;transition:margin-left .2s ease}
 .haut{position:sticky;top:0;z-index:30;height:var(--haut);display:flex;align-items:center;gap:14px;padding:0 28px;background:color-mix(in srgb,var(--surface) 82%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--bord)}
 .haut .burger{display:none}
@@ -252,7 +272,7 @@ select.inp[multiple]{height:auto;min-height:90px;padding:6px}
   body.menu-ouvert .menu{transform:none}
   body.menu-ouvert .voile{display:block;position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:35}
   .principal,body.replie .principal{margin-left:0}
-  body.replie .menu .nom,body.replie .menu-section,body.replie .menu a.lien span{display:initial}
+  body.replie .menu .nom,body.replie .menu-section,body.replie .menu .txt{display:initial}
   .haut{padding:0 14px}.haut .burger{display:grid}
   .recherche-g kbd,.profil .qui,.menu-pied .replier{display:none}
   .contenu{padding:18px 14px}
