@@ -247,3 +247,17 @@ class Automatisation(Base):
             j.save()
         with self.assertRaises(ValidationError):
             j.delete()
+
+
+class InstallationEnLigne(TestCase):
+    def test_creation_premier_admin_puis_page_fermee(self):
+        call_command("init_fleet", verbosity=0)
+        r = self.client.get("/admin/login/")
+        self.assertContains(r, "Créer le compte administrateur")
+        r = self.client.post("/installation/", {"username": "toky", "password1": "Parc-Auto-2026!", "password2": "Parc-Auto-2026!"})
+        self.assertRedirects(r, "/admin/", fetch_redirect_response=False)
+        u = User.objects.get(username="toky")
+        self.assertTrue(u.is_superuser and u.groups.filter(name="Administrateur").exists())
+        self.client.logout()
+        self.assertRedirects(self.client.get("/installation/"), "/admin/", fetch_redirect_response=False)
+        self.assertNotContains(self.client.get("/admin/login/"), "Créer le compte administrateur")
