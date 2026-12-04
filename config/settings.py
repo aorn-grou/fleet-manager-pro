@@ -153,5 +153,9 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_REFERRER_POLICY = "same-origin"
+    # La redirection HTTPS est faite par PythonAnywhere (« Force HTTPS »).
+    SILENCED_SYSTEM_CHECKS = ["security.W008"]
 SESSION_COOKIE_AGE = 60 * 60 * 8
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True

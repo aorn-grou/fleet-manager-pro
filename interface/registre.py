@@ -70,10 +70,10 @@ MODULES = [
       sous_titre="Doubles réservations bloquées automatiquement"),
     M("en-cours", "deplacements.Deplacement", "Déplacements en cours", "navigation",
       ["vehicule", "chauffeur", "depart_reel", "km_depart", "statut"], ["vehicule__immatriculation", "chauffeur__nom"],
-      filtre_defaut={"statut": "en_cours"}, sous_titre="Véhicules actuellement sur la route"),
+      filtre_defaut={"statut": "en_cours"}, exclure=["statut"], sous_titre="Véhicules actuellement sur la route"),
     M("deplacements", "deplacements.Deplacement", "Historique des déplacements", "route",
       ["vehicule", "chauffeur", "depart_reel", "distance_reelle", "cout", "statut"],
-      ["vehicule__immatriculation", "chauffeur__nom"], ["statut"],
+      ["vehicule__immatriculation", "chauffeur__nom"], ["statut"], exclure=["statut"],
       sous_titre="Distance réelle = km retour − km départ ; coût = distance × tarif"),
     # Carburant
     M("cartes", "carburant.CarteCarburant", "Cartes carburant", "credit-card",

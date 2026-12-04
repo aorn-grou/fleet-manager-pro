@@ -66,7 +66,7 @@ def donnees(user):
         {"t": "En déplacement", "v": par_statut.get("en_deplacement", 0), "d": f"{par_statut.get('reserve', 0)} réservés", "i": "navigation", "c": "cyan", "u": "/m/en-cours/"},
         {"t": "Chauffeurs", "v": chauffeurs.count(), "d": f"{chauffeurs.filter(statut='disponible').count()} disponibles", "i": "id-card", "c": "indigo", "u": "/m/chauffeurs/"},
         {"t": "Demandes en attente", "v": attente, "d": "à valider", "i": "clipboard-list", "c": "orange", "u": "/m/demandes/?statut=en_attente"},
-        {"t": "Carburant ce mois", "v": ar(carbu_mois), "d": "vs mois dernier", "i": "fuel", "c": "vert", "u": "/m/ravitaillements/", "tendance": tendance(carbu_mois, carbu_prec)},
+        {"t": "Carburant ce mois", "v": ar(carbu_mois), "d": "vs mois dernier" if carbu_prec else "ravitaillements validés", "i": "fuel", "c": "vert", "u": "/m/ravitaillements/", "tendance": tendance(carbu_mois, carbu_prec)},
         {"t": "Solde des cartes", "v": ar(cartes.aggregate(s=Sum("solde_actuel"))["s"]), "d": f"{bas.count()} sous le seuil", "i": "credit-card", "c": "cyan", "u": "/m/cartes/"},
         {"t": "Kilomètres ce mois", "v": f"{km_mois:,}".replace(",", " "), "d": "distance réelle parcourue", "i": "route", "c": "indigo", "u": "/m/deplacements/"},
         {"t": "Factures impayées", "v": impayees.count(), "d": f"{ar(reste)} à encaisser", "i": "receipt", "c": "rouge", "u": "/m/factures/?statut=non_payee"},

@@ -1,0 +1,24 @@
+{% load static %}<dialog class="fenetre" id="fenetre-installer">
+  <div class="f-tete"><img src="{% static 'pwa/icon-192.png' %}" alt=""><div><h3>Installer Fleet Manager Pro</h3><p>Une icône sur votre bureau ou votre écran d'accueil, qui s'ouvre comme une application.</p></div></div>
+  <div class="f-corps">
+    <div class="appareil"><span class="ic"><i data-lucide="monitor"></i></span><div><strong>Ordinateur (Chrome ou Edge)</strong><p>Cliquez sur l'icône « Installer » (écran avec une flèche) à droite de la barre d'adresse. Sinon : menu ⋮ → « Caster, enregistrer et partager » → « Installer la page en tant qu'application ».</p></div></div>
+    <div class="appareil"><span class="ic"><i data-lucide="smartphone"></i></span><div><strong>Téléphone ou tablette Android</strong><p>Menu ⋮ de Chrome → « Ajouter à l'écran d'accueil » → « Installer ».</p></div></div>
+    <div class="appareil"><span class="ic"><i data-lucide="tablet-smartphone"></i></span><div><strong>iPhone ou iPad (Safari)</strong><p>Bouton « Partager » (carré avec une flèche vers le haut) → « Sur l'écran d'accueil » → « Ajouter ».</p></div></div>
+    <p class="f-note">L'icône Fleet MMT apparaît ensuite sur le bureau ou l'écran d'accueil. C'est un raccourci : vos données restent en ligne, sécurisées et à jour.</p>
+  </div>
+  <div class="f-pied"><button class="btn" type="button" onclick="document.getElementById('fenetre-installer').close()">Fermer</button></div>
+</dialog>
+<script>
+(function(){
+  var invite=null;
+  function installee(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
+  if(installee())document.documentElement.classList.add('app'),document.addEventListener('DOMContentLoaded',function(){document.body.classList.add('app-installee')});
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();invite=e;});
+  window.addEventListener('appinstalled',function(){document.body.classList.add('app-installee');invite=null;});
+  window.fmInstaller=function(){
+    if(invite){invite.prompt();invite.userChoice.then(function(){invite=null});return}
+    var f=document.getElementById('fenetre-installer');if(f.showModal)f.showModal();
+  };
+  if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){})})}
+})();
+</script>

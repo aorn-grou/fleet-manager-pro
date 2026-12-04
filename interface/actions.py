@@ -29,10 +29,24 @@ def _statut(obj, nouveau, user, motif=""):
     JournalActivite.ecrire(action, obj, user, ancienne={"statut": ancien}, nouvelle={"statut": nouveau}, motif=motif)
 
 
+def _responsables():
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+    return get_user_model().objects.filter(Q(groups__name__in=["Gestionnaire du parc", "Administrateur"]) | Q(is_superuser=True),
+                                           is_active=True).distinct()
+
+
+def _notifier(destinataires, titre, message, lien, priorite="info"):
+    from core.models import Notification
+    Notification.envoyer(destinataires, titre, message, priorite=priorite, lien=lien, categorie="deplacements")
+
+
 # --- Demandes de déplacement -------------------------------------------------
 def soumettre_demande(request, d):
     d.full_clean()
     _statut(d, "en_attente", request.user)
+    _notifier(_responsables().exclude(pk=request.user.pk), f"Nouvelle demande de déplacement {d.numero}",
+              f"{d.lieu_depart} → {d.destination}, départ le {d.depart_prevu:%d/%m/%Y %H:%M}", f"/m/demandes/{d.pk}/", "attention")
     return "Demande envoyée pour validation."
 
 
@@ -46,14 +60,17 @@ def approuver_demande(request, d):
             r.full_clean()
             r.save()
             _statut(d, "reservee", request.user)
+            _notifier([d.demandeur], f"Demande {d.numero} approuvée", f"Véhicule réservé : {d.vehicule_demande}", f"/m/demandes/{d.pk}/")
             return "Demande approuvée : véhicule réservé et planning mis à jour."
         _statut(d, "approuvee", request.user)
+        _notifier([d.demandeur], f"Demande {d.numero} approuvée", "Le véhicule sera attribué par le gestionnaire.", f"/m/demandes/{d.pk}/")
     return "Demande approuvée. Choisissez un véhicule pour la réserver."
 
 
 def refuser_demande(request, d):
     d.motif_refus = request.POST.get("motif", "")
     _statut(d, "refusee", request.user, d.motif_refus)
+    _notifier([d.demandeur], f"Demande {d.numero} refusée", d.motif_refus or "Sans motif précisé.", f"/m/demandes/{d.pk}/", "attention")
     return "Demande refusée."
 
 
@@ -138,5 +155,6 @@ def executer(nom, request, obj):
         raise ValidationError("Vous n'avez pas le droit d'effectuer cette action.")
     if not action.visible(obj):
         raise ValidationError("Cette action n'est plus possible pour cet élément.")
-    with transaction.atomic():
-        return action.executer(request, obj)
+    # Pas de transaction globale : une validation refusée doit conserver les anomalies détectées
+    # (chaque opération financière a sa propre transaction atomique dans les services).
+    return action.executer(request, obj)

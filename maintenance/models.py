@@ -72,6 +72,15 @@ class Entretien(Horodatage):
     def save(self, *args, **kwargs):
         self.cout_total = (self.cout_pieces or 0) + (self.cout_main_oeuvre or 0) + (self.autres_frais or 0)
         super().save(*args, **kwargs)
+        v = self.vehicule
+        if self.statut == "en_cours" and self.immobilise and v.statut in ("disponible", "reserve"):
+            v.statut = "en_reparation"
+            v.save(update_fields=["statut", "modifie_le"])
+        elif self.statut in ("termine", "annule") and v.statut == "en_reparation" and not v.entretiens.filter(statut="en_cours", immobilise=True).exists():
+            v.statut = "disponible"
+            if self.kilometrage and self.kilometrage > v.km_actuel:
+                v.km_actuel = self.kilometrage
+            v.save(update_fields=["statut", "km_actuel", "modifie_le"])
 
 
 class PlanEntretien(Horodatage):

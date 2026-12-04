@@ -77,3 +77,37 @@ class Interface(TestCase):
         self.assertEqual(self.client.get("/m/demandes/").status_code, 200)
         menu = self.client.get("/").content.decode()
         self.assertNotIn("Facturation", menu)
+
+
+class RechercheEtApplication(Interface):
+    def test_recherche_instantanee_avec_modifier(self):
+        d = self.client.get("/recherche/api/?q=1234").json()
+        veh = [g for g in d["groupes"] if g["module"] == "Véhicules"][0]
+        self.assertEqual(veh["objets"][0]["url_modifier"], f"/m/vehicules/{self.v.pk}/modifier/")
+        self.assertContains(self.client.get("/recherche/?q=1234"), "Modifier")
+
+    def test_application_installable(self):
+        m = self.client.get("/manifest.webmanifest").json()
+        self.assertEqual(m["display"], "standalone")
+        self.assertEqual(len(m["icons"]), 3)
+        sw = self.client.get("/sw.js")
+        self.assertEqual(sw["Service-Worker-Allowed"], "/")
+        self.assertContains(self.client.get("/"), "btn-installer")
+        self.client.logout()
+        self.assertEqual(self.client.get("/hors-ligne/").status_code, 200)
+
+    def test_statuts_automatiques_du_deplacement(self):
+        from parc.models import Chauffeur
+        from deplacements.models import Deplacement
+        c = Chauffeur.objects.create(matricule="C1", nom="Rabe", numero_permis="P1")
+        d = Deplacement.objects.create(vehicule=self.v, chauffeur=c, depart_reel=timezone.now(), km_depart=0)
+        self.v.refresh_from_db(); c.refresh_from_db()
+        self.assertEqual((self.v.statut, c.statut), ("en_deplacement", "en_deplacement"))
+        d.km_retour, d.retour_reel = 120, timezone.now() + timedelta(hours=3)
+        d.save()
+        self.v.refresh_from_db(); c.refresh_from_db()
+        self.assertEqual((self.v.statut, c.statut, self.v.km_actuel, d.statut), ("disponible", "disponible", 120, "retour"))
+
+    def test_pages_erreur_et_mot_de_passe(self):
+        self.assertEqual(self.client.get("/securite/mot-de-passe/").status_code, 200)
+        self.assertContains(self.client.get("/m/inexistant/"), "Page introuvable", status_code=404)

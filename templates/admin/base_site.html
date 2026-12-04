@@ -12,7 +12,7 @@
 {% endblock %}
 {% block userlinks %}
 <a href="{% url 'question_secrete' %}">Question secrète</a> /
-{% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">Mot de passe</a> /{% endif %}
+{% if user.has_usable_password %}<a href="{% url 'changer_mot_de_passe' %}">Mot de passe</a> /{% endif %}
 <form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">Déconnexion</button></form>
 {% include "admin/color_theme_toggle.html" %}
 {% endblock %}

@@ -75,6 +75,8 @@ def liste(request, cle):
     rel = [c for c in module.colonnes if model._meta.get_field(c).is_relation] if module.colonnes else []
     if rel:
         qs = qs.select_related(*rel)
+    if not qs.ordered:
+        qs = qs.order_by("-pk")
     total = qs.count()
     page = Paginator(qs, 25).get_page(request.GET.get("page"))
     lignes = [{"pk": o.pk, "cellules": [valeur(o, c) for c in module.colonnes]} for o in page]
@@ -127,8 +129,7 @@ def fiche(request, cle, pk):
     historique = JournalActivite.objects.filter(type_objet__model=module.model._meta.model_name,
                                                 type_objet__app_label=module.model._meta.app_label,
                                                 id_objet=str(obj.pk)).select_related("utilisateur")[:10]
-    modifiable = (not module.lecture_seule and request.user.has_perm(module.perm("change"))
-                  and getattr(obj, "statut", "brouillon") not in ("validee", "valide", "annulee", "annule", "payee", "partielle", "non_payee", "effectuee"))
+    modifiable = est_modifiable(module, obj, request.user)
     return render(request, "interface/fiche.html", {
         "module": module, "obj": obj, "titre": str(obj), "champs": _champs_affiches(obj), "actions": actions,
         "lignes": lignes, "historique": historique, "modifiable": modifiable,
@@ -144,9 +145,23 @@ def editer(request, cle, pk=None):
         raise PermissionDenied
     obj = get_object_or_404(module.model, pk=pk) if pk else None
     Form = formulaire(module)
-    form = styliser(Form(request.POST or None, request.FILES or None, instance=obj))
-    jeux = [(t, FS(request.POST or None, instance=obj or module.model(), prefix=f"l{i}"))
-            for i, (t, FS) in enumerate(jeux_de_lignes(module))]
+    initial = {}
+    if not pk:
+        for champ in ("demandeur", "evaluateur", "responsable", "responsable_suivi"):
+            if champ in Form.base_fields:
+                initial[champ] = request.user.pk
+    form = styliser(Form(request.POST or None, request.FILES or None, instance=obj, initial=initial))
+    jeux = []
+    for i, (t, FS) in enumerate(jeux_de_lignes(module)):
+        kwargs = {}
+        if module.cle == "evaluations" and not pk:
+            from django.forms import inlineformset_factory
+            from evaluations.models import CritereEvaluation, Evaluation, NoteCritere
+            criteres = list(CritereEvaluation.objects.filter(actif=True))
+            FS = inlineformset_factory(Evaluation, NoteCritere, fk_name="evaluation", fields=["critere", "note", "commentaire"],
+                                       extra=len(criteres), can_delete=True)
+            kwargs["initial"] = [{"critere": c.pk} for c in criteres]
+        jeux.append((t, FS(request.POST or None, instance=obj or module.model(), prefix=f"l{i}", **kwargs)))
     for _, fs in jeux:
         for f in fs.forms:
             styliser(f)
@@ -213,21 +228,57 @@ def supprimer(request, cle, pk):
         return redirect("fiche", cle=cle, pk=pk)
 
 
+STATUTS_FIGES = ("validee", "valide", "annulee", "annule", "payee", "partielle", "non_payee", "effectuee")
+
+
+def est_modifiable(module, obj, user):
+    return (not module.lecture_seule and user.has_perm(module.perm("change"))
+            and getattr(obj, "statut", "brouillon") not in STATUTS_FIGES)
+
+
+def _resultats(user, q, limite=5):
+    """Recherche dans tous les modules autorisés (et les comptes pour l'administrateur)."""
+    groupes = []
+    if len(q) < 2:
+        return groupes
+    for m in MODULES:
+        if m.filtre_defaut or m.cle == "journal" or not m.recherche or not user.has_perm(m.perm("view")):
+            continue
+        cond = Q()
+        for champ in m.recherche:
+            cond |= Q(**{f"{champ}__icontains": q})
+        qs = m.model.objects.filter(cond).distinct()
+        total = qs.count()
+        if not total:
+            continue
+        objets = [{"titre": str(o), "statut": o.get_statut_display() if hasattr(o, "get_statut_display") else "",
+                   "url": f"/m/{m.cle}/{o.pk}/",
+                   "url_modifier": f"/m/{m.cle}/{o.pk}/modifier/" if est_modifiable(m, o, user) else ""}
+                  for o in qs[:limite]]
+        groupes.append({"module": m.titre, "icone": m.icone, "cle": m.cle, "total": total, "objets": objets,
+                        "url_tout": f"/m/{m.cle}/?q={q}"})
+    if user.has_perm("auth.change_user"):
+        us = User.objects.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q))
+        if us.exists():
+            groupes.append({"module": "Utilisateurs", "icone": "users", "cle": "", "total": us.count(), "url_tout": "/utilisateurs/",
+                            "objets": [{"titre": f"{u.username} — {u.get_full_name()}".rstrip(" —"), "statut": "",
+                                        "url": f"/utilisateurs/{u.pk}/", "url_modifier": f"/utilisateurs/{u.pk}/"} for u in us[:limite]]})
+    return groupes
+
+
 @login_required
 def recherche(request):
     q = request.GET.get("q", "").strip()
-    resultats = []
-    if len(q) >= 2:
-        for m in MODULES:
-            if m.reference or m.filtre_defaut or not m.recherche or not request.user.has_perm(m.perm("view")):
-                continue
-            cond = Q()
-            for champ in m.recherche:
-                cond |= Q(**{f"{champ}__icontains": q})
-            objets = list(m.model.objects.filter(cond)[:5])
-            if objets:
-                resultats.append({"module": m, "objets": objets})
-    return render(request, "interface/recherche.html", {"q": q, "resultats": resultats, "titre": "Recherche"})
+    return render(request, "interface/recherche.html", {"q": q, "resultats": _resultats(request.user, q, 10),
+                                                        "titre": "Recherche"})
+
+
+@login_required
+def recherche_api(request):
+    from django.http import JsonResponse
+
+    q = request.GET.get("q", "").strip()
+    return JsonResponse({"q": q, "groupes": _resultats(request.user, q, 4)})
 
 
 @login_required

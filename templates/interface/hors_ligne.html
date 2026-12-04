@@ -1,0 +1,8 @@
+{% load static %}<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hors connexion · Fleet Manager Pro</title><link rel="stylesheet" href="{% static 'vendor/inter.css' %}"><link rel="stylesheet" href="{% static 'css/app.css' %}"></head>
+<body style="display:grid;place-items:center;min-height:100vh;padding:20px">
+<div class="carte" style="max-width:420px;text-align:center;padding:32px">
+<img src="{% static 'pwa/icon-192.png' %}" alt="" style="width:72px;height:72px;margin-bottom:14px">
+<h1 style="font-size:22px;margin-bottom:8px">Pas de connexion Internet</h1>
+<p style="color:var(--doux)">Fleet Manager Pro a besoin d'Internet pour afficher des données à jour. Vérifiez votre connexion puis réessayez.</p>
+<button class="btn btn-primaire" onclick="location.reload()" style="margin-top:12px">Réessayer</button></div></body></html>

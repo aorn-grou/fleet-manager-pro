@@ -114,6 +114,16 @@ class Reservation(Horodatage):
             c = self.conflits().first()
             raise ValidationError(f"Double réservation : conflit avec {c} (jusqu'au {c.fin:%d/%m/%Y %H:%M}).")
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        v = self.vehicule
+        if self.statut == "active" and v.statut == "disponible":
+            v.statut = "reserve"
+            v.save(update_fields=["statut", "modifie_le"])
+        elif self.statut != "active" and v.statut == "reserve" and not v.reservations.filter(statut="active").exists():
+            v.statut = "disponible"
+            v.save(update_fields=["statut", "modifie_le"])
+
 
 class Deplacement(Horodatage):
     STATUTS = [("en_cours", "En cours"), ("retour", "Retour enregistré"), ("valide", "Validé"), ("annule", "Annulé")]
@@ -170,7 +180,43 @@ class Deplacement(Horodatage):
         if self.tarif_km_applique is None:
             self.tarif_km_applique = self.vehicule.tarif_applicable
         self.calculer()
+        if self.km_retour is not None and self.statut == "en_cours":
+            self.statut = "retour"
         super().save(*args, **kwargs)
+        self.mettre_a_jour_modules()
+
+    def mettre_a_jour_modules(self):
+        """Statuts du véhicule, du chauffeur et de la demande selon l'avancement du déplacement."""
+        v, c, d = self.vehicule, self.chauffeur, self.demande
+        if self.statut == "en_cours":
+            if v.statut in ("disponible", "reserve"):
+                v.statut = "en_deplacement"
+                v.save(update_fields=["statut", "modifie_le"])
+            if c.statut in ("disponible", "affecte"):
+                c.statut = "en_deplacement"
+                c.save(update_fields=["statut", "modifie_le"])
+            if d and d.statut in ("approuvee", "reservee"):
+                d.statut = "en_cours"
+                d.save(update_fields=["statut", "modifie_le"])
+                d.reservations.filter(statut="active").update(statut="terminee")
+        elif self.statut in ("retour", "valide"):
+            champs = []
+            if v.statut == "en_deplacement":
+                v.statut = "disponible"
+                champs.append("statut")
+            if self.km_retour and self.km_retour > v.km_actuel:
+                v.km_actuel = self.km_retour
+                champs.append("km_actuel")
+                ReleveKilometrage.objects.get_or_create(vehicule=v, source="deplacement", reference=f"DEP-{self.pk}",
+                                                        defaults={"date": self.retour_reel or self.depart_reel, "kilometrage": self.km_retour})
+            if champs:
+                v.save(update_fields=champs + ["modifie_le"])
+            if c.statut == "en_deplacement":
+                c.statut = "disponible"
+                c.save(update_fields=["statut", "modifie_le"])
+            if d and d.statut in ("en_cours", "approuvee", "reservee"):
+                d.statut = "retour"
+                d.save(update_fields=["statut", "modifie_le"])
 
 
 class ReleveKilometrage(models.Model):

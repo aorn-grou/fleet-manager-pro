@@ -514,7 +514,8 @@ class TentativeConnexion(models.Model):
         verbose_name = "tentative échouée"
         verbose_name_plural = "tentatives échouées"
 
-    MAX_ECHECS = 5
+    MAX_ECHECS = 5          # par compte
+    MAX_ECHECS_IP = 20      # par adresse : plus large, car un bureau entier partage souvent la même adresse
     MINUTES_BLOCAGE = 15
 
     @classmethod
@@ -525,18 +526,19 @@ class TentativeConnexion(models.Model):
         return max(1, int((t.bloque_jusqua - timezone.now()).total_seconds() // 60) + 1)
 
     @classmethod
-    def echec(cls, cle):
+    def echec(cls, cle, maximum=None):
+        maximum = maximum or (cls.MAX_ECHECS_IP if cle.startswith("ip:") else cls.MAX_ECHECS)
         t, _ = cls.objects.get_or_create(cle=cle)
         if t.bloque_jusqua and t.bloque_jusqua <= timezone.now():
             t.echecs = 0
             t.bloque_jusqua = None
         t.echecs += 1
-        if t.echecs >= cls.MAX_ECHECS:
+        if t.echecs >= maximum:
             from datetime import timedelta
 
             t.bloque_jusqua = timezone.now() + timedelta(minutes=cls.MINUTES_BLOCAGE)
         t.save()
-        return cls.MAX_ECHECS - t.echecs if not t.bloque_jusqua else 0
+        return maximum - t.echecs if not t.bloque_jusqua else 0
 
     @classmethod
     def reussite(cls, cle):

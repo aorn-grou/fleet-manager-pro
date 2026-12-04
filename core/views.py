@@ -151,3 +151,23 @@ def question_secrete(request):
         messages.success(request, "Question secrète enregistrée.")
         return redirect("/")
     return render(request, "acces/question_secrete.html", {"form": form, "actuelle": actuelle})
+
+
+@login_required(login_url="connexion")
+@sensitive_post_parameters()
+@never_cache
+def changer_mot_de_passe(request):
+    from django.contrib.auth.forms import PasswordChangeForm
+
+    form = PasswordChangeForm(request.user, request.POST or None)
+    form.fields["old_password"].label = "Mot de passe actuel"
+    form.fields["new_password1"].label = "Nouveau mot de passe"
+    form.fields["new_password2"].label = "Confirmez le nouveau mot de passe"
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        update_session_auth_hash(request, form.user)
+        JournalActivite.ecrire("modification", request.user, request.user, module="authentification",
+                               reference=request.user.username, motif="Mot de passe changé")
+        messages.success(request, "Mot de passe changé.")
+        return redirect("/")
+    return render(request, "acces/mot_de_passe.html", {"form": form})

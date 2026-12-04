@@ -1,0 +1,13 @@
+{% extends "acces/base.html" %}
+{% block titre %}Changer mon mot de passe{% endblock %}
+{% block contenu %}
+<h2>Changer mon mot de passe</h2>
+<p class="sous">Au moins 10 caractères, pas uniquement des chiffres.</p>
+<form method="post" novalidate>{% csrf_token %}
+  {% include "acces/_champ.html" with f=form.old_password %}
+  {% include "acces/_champ.html" with f=form.new_password1 %}
+  {% include "acces/_champ.html" with f=form.new_password2 %}
+  <button class="bouton" type="submit">Enregistrer</button>
+</form>
+<p class="bas"><a class="lien" href="/">← Retour au logiciel</a></p>
+{% endblock %}

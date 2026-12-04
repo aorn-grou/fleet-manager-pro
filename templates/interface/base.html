@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ titre }} · Fleet Manager Pro</title>
 <link rel="icon" href="{% static 'img/logo-mmt.png' %}">
+{% include "interface/_pwa_tete.html" %}
 <link rel="stylesheet" href="{% static 'vendor/inter.css' %}">
 <link rel="stylesheet" href="{% static 'css/app.css' %}">
 <script>try{var t=localStorage.getItem('fm-theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark';if(localStorage.getItem('fm-replie')==='1')document.addEventListener('DOMContentLoaded',function(){document.body.classList.add('replie')});}catch(e){}</script>
@@ -34,9 +35,11 @@
       <button class="icone-btn burger" type="button" onclick="document.body.classList.toggle('menu-ouvert')" aria-label="Menu"><i data-lucide="menu"></i></button>
       <form class="recherche-g" action="/recherche/" role="search">
         <i data-lucide="search"></i>
-        <input id="recherche-globale" name="q" value="{{ q|default:'' }}" placeholder="Rechercher un véhicule, un chauffeur, une facture…" autocomplete="off">
+        <input id="recherche-globale" name="q" value="{{ q|default:'' }}" placeholder="Rechercher partout : véhicule, chauffeur, facture…" autocomplete="off" aria-label="Recherche globale">
         <kbd>Ctrl K</kbd>
+        <div class="panneau-recherche" id="panneau-recherche" role="listbox"></div>
       </form>
+      <button class="btn-installer" type="button" id="btn-installer" onclick="fmInstaller()" title="Installer Fleet Manager Pro sur cet appareil"><i data-lucide="download"></i><span>Installer</span></button>
       <div class="outils">
         <button class="icone-btn" type="button" onclick="fmTheme()" title="Mode clair / sombre"><i data-lucide="moon-star"></i></button>
         <a class="icone-btn" href="/notifications/" title="Notifications"><i data-lucide="bell"></i>{% if nb_notifs %}<span class="point">{{ nb_notifs }}</span>{% endif %}</a>
@@ -48,7 +51,7 @@
           </button>
           <div class="deroulant">
             <a href="{% url 'question_secrete' %}"><i data-lucide="key-round"></i>Question secrète</a>
-            <a href="{% url 'admin:password_change' %}"><i data-lucide="lock"></i>Changer mon mot de passe</a>
+            <a href="{% url 'changer_mot_de_passe' %}"><i data-lucide="lock"></i>Changer mon mot de passe</a>
             {% if user.is_superuser %}<a href="/admin/"><i data-lucide="database"></i>Administration avancée</a>{% endif %}
             <hr>
             <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button type="submit"><i data-lucide="log-out"></i>Se déconnecter</button></form>
@@ -60,6 +63,7 @@
   </div>
 </div>
 <div class="toasts">{% for m in messages %}<div class="toast {{ m.tags }}"><i data-lucide="{% if m.tags == 'success' %}circle-check{% elif m.tags == 'error' %}circle-alert{% else %}info{% endif %}"></i><div>{{ m }}</div><button onclick="this.parentElement.remove()" aria-label="Fermer">✕</button></div>{% endfor %}</div>
+{% include "interface/_pwa_fenetre.html" %}
 <script src="{% static 'vendor/lucide.min.js' %}"></script>
 <script>
 function fmTheme(){var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('fm-theme',n)}catch(e){}document.dispatchEvent(new Event('fm-theme'));}
@@ -70,6 +74,25 @@ document.querySelectorAll('form[data-confirmer]').forEach(function(f){f.addEvent
 document.querySelectorAll('form.anti-double').forEach(function(f){f.addEventListener('submit',function(){f.querySelectorAll('button[type=submit]').forEach(function(b){setTimeout(function(){b.disabled=true},0)})})});
 setTimeout(function(){document.querySelectorAll('.toast.success').forEach(function(t){t.style.transition='opacity .4s';t.style.opacity='0';setTimeout(function(){t.remove()},400)})},5000);
 if(window.lucide)lucide.createIcons();
+/* Recherche instantanée */
+(function(){
+  var inp=document.getElementById('recherche-globale'),pan=document.getElementById('panneau-recherche'),minuteur=null,dernier='';
+  function esc(t){var d=document.createElement('div');d.textContent=t;return d.innerHTML}
+  function afficher(d){
+    if(!d.groupes.length){pan.innerHTML='<div class="vide-r">Aucun résultat pour « '+esc(d.q)+' »</div>';pan.classList.add('ouvert');return}
+    var h='';d.groupes.forEach(function(g){
+      h+='<div class="groupe"><div class="gt"><span>'+esc(g.module)+' · '+g.total+'</span><a href="'+g.url_tout+'">Tout voir</a></div>';
+      g.objets.forEach(function(o){h+='<div class="it"><a class="res-titre" href="'+o.url+'"><span class="ic"><i data-lucide="'+g.icone+'"></i></span><span><b>'+esc(o.titre)+'</b>'+(o.statut?'<small>'+esc(o.statut)+'</small>':'')+'</span></a><span class="res-actions"><a class="btn btn-petit" href="'+o.url+'" title="Ouvrir"><i data-lucide="eye"></i></a>'+(o.url_modifier?'<a class="btn btn-petit btn-primaire" href="'+o.url_modifier+'" title="Modifier"><i data-lucide="pencil"></i>Modifier</a>':'')+'</span></div>'});
+      h+='</div>'});
+    h+='<div class="pied-r"><span>Entrée : tous les résultats</span><span>Échap : fermer</span></div>';
+    pan.innerHTML=h;pan.classList.add('ouvert');if(window.lucide)lucide.createIcons();
+  }
+  inp.addEventListener('input',function(){var q=inp.value.trim();clearTimeout(minuteur);if(q.length<2){pan.classList.remove('ouvert');return}
+    minuteur=setTimeout(function(){dernier=q;fetch('/recherche/api/?q='+encodeURIComponent(q),{headers:{'X-Requested-With':'fetch'}}).then(function(r){return r.json()}).then(function(d){if(d.q===dernier)afficher(d)}).catch(function(){})},220)});
+  inp.addEventListener('focus',function(){if(pan.innerHTML&&inp.value.trim().length>=2)pan.classList.add('ouvert')});
+  document.addEventListener('click',function(e){if(!e.target.closest('.recherche-g'))pan.classList.remove('ouvert')});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')pan.classList.remove('ouvert')});
+})();
 </script>
 {% block scripts %}{% endblock %}
 </body>

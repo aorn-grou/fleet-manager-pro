@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block titre %}Connexion{% endblock %} · Fleet Manager Pro</title>
 <link rel="icon" href="{% static 'img/logo-mmt.png' %}">
+{% include "interface/_pwa_tete.html" %}
 <link rel="stylesheet" href="{% static 'vendor/inter.css' %}">
 <link rel="stylesheet" href="{% static 'css/acces.css' %}">
 </head>
@@ -33,5 +34,6 @@ document.querySelectorAll('form').forEach(function(f){f.addEventListener('submit
 var s=document.getElementById('id_question'),p=document.getElementById('bloc-perso');
 function maj(){if(s&&p){p.classList.toggle('cache',s.value!=='__autre__');}}if(s){s.addEventListener('change',maj);maj();}
 </script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){})}</script>
 </body>
 </html>

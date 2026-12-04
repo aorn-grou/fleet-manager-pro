@@ -162,11 +162,12 @@ def verifier_seuil(carte):
         montant_propose=montant, calcul_explique=explication + (" Manquant : " + " ".join(manquantes) if manquantes else ""),
         motif="Seuil minimal atteint",
     )
-    gestionnaires = get_user_model().objects.filter(is_active=True, groups__name__in=["Responsable financier", "Gestionnaire du parc"]).distinct()
+    from django.db.models import Q
+    gestionnaires = get_user_model().objects.filter(Q(groups__name__in=["Responsable financier", "Gestionnaire du parc", "Administrateur"]) | Q(is_superuser=True), is_active=True).distinct()
     Notification.envoyer(
         gestionnaires, f"{carte} : solde sous le seuil minimal",
         f"Solde {carte.solde_actuel:,.0f} Ar. Demande {demande.numero} préparée en brouillon.".replace(",", " "),
-        priorite="attention", cle=f"seuil-carte-{carte.pk}-{demande.pk}", categorie="carburant",
+        priorite="attention", cle=f"seuil-carte-{carte.pk}-{demande.pk}", categorie="carburant", lien=f"/m/rechargements/{demande.pk}/",
     )
     return demande
 

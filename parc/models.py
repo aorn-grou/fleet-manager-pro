@@ -101,6 +101,8 @@ class Vehicule(Horodatage):
         return f"{self.immatriculation} — {self.marque} {self.modele}"
 
     def clean(self):
+        if self._state.adding and (self.km_actuel or 0) < (self.km_initial or 0):
+            self.km_actuel = self.km_initial  # à la création, le compteur part du kilométrage initial
         if self.km_actuel < self.km_initial:
             raise ValidationError({"km_actuel": "Le kilométrage actuel ne peut pas être inférieur au kilométrage initial."})
         if self.chauffeur_principal_id and self.chauffeur_principal_id == self.chauffeur_remplacant_id:
