@@ -137,6 +137,14 @@ DEVISE = "Ar"
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# En production : noms de fichiers avec empreinte (app.3f2a….css) pour que chaque mise à jour
+# soit vue tout de suite par les navigateurs et l'application installée (pas d'ancien cache).
+import sys as _sys
+if not DEBUG and "test" not in _sys.argv:
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"},
+    }
 
 # Documents privés : servis uniquement par une vue qui vérifie les droits.
 MEDIA_ROOT = BASE_DIR / "donnees" / "documents"

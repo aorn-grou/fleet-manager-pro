@@ -4,7 +4,12 @@ from django.shortcuts import render
 from django.templatetags.static import static
 from django.views.decorators.cache import cache_control
 
-VERSION = "fm-v1"
+def _version():
+    """Change à chaque mise à jour des fichiers : l'ancien cache de l'application est vidé."""
+    try:
+        return "fm-" + static("css/app.css").split(".")[-2][-12:]
+    except Exception:
+        return "fm-v2"
 
 
 @cache_control(max_age=3600)
@@ -33,7 +38,7 @@ def service_worker(request):
     fichiers = [static(f) for f in ["css/app.css", "css/acces.css", "vendor/inter.css", "vendor/lucide.min.js",
                                      "vendor/chart.umd.min.js", "pwa/icon-192.png", "img/logo-mmt.png"]]
     js = f"""
-const CACHE = "{VERSION}";
+const CACHE = "{_version()}";
 const FICHIERS = {fichiers!r};
 self.addEventListener("install", e => {{ e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS.concat(["/hors-ligne/"]))).then(() => self.skipWaiting())); }});
 self.addEventListener("activate", e => {{ e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); }});
