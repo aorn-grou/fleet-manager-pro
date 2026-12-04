@@ -78,8 +78,11 @@ def liste(request, cle):
     total = qs.count()
     page = Paginator(qs, 25).get_page(request.GET.get("page"))
     lignes = [{"pk": o.pk, "cellules": [valeur(o, c) for c in module.colonnes]} for o in page]
-    params = request.GET.copy()
-    params.pop("page", None)
+    from django.http import QueryDict
+    params = QueryDict(mutable=True)
+    for k in ["q"] + list(module.filtres):
+        if request.GET.get(k):
+            params[k] = request.GET[k]
     return render(request, "interface/liste.html", {
         "module": module, "titre": module.titre, "lignes": lignes, "page": page, "total": total, "q": q,
         "entetes": [libelle_champ(model, c) for c in module.colonnes], "filtres": filtres,
