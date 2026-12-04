@@ -1,0 +1,104 @@
+from django.contrib import admin
+
+from .models import (DemandeApprobation, Departement, Document, Entreprise, JournalActivite, LotImportation,
+                     ModeleRapport, Notification, Parametre, PropositionAutomatique, RegleAutomatisation,
+                     SequenceDocument)
+
+admin.site.site_header = "Fleet Manager Pro — MMT"
+admin.site.site_title = "Fleet Manager Pro"
+admin.site.index_title = "Gestion du parc automobile"
+
+
+class AuteurMixin:
+    """Renseigne automatiquement « créé par »."""
+
+    def save_model(self, request, obj, form, change):
+        if not change and hasattr(obj, "cree_par_id") and not obj.cree_par_id:
+            obj.cree_par = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(Entreprise)
+class EntrepriseAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return not Entreprise.objects.exists()
+
+
+@admin.register(Parametre)
+class ParametreAdmin(admin.ModelAdmin):
+    list_display = ("cle", "valeur", "description", "modifie_le")
+    search_fields = ("cle", "description")
+
+
+@admin.register(Departement)
+class DepartementAdmin(AuteurMixin, admin.ModelAdmin):
+    list_display = ("nom", "code", "responsable", "actif")
+    list_filter = ("actif",)
+    search_fields = ("nom", "code")
+
+
+@admin.register(SequenceDocument)
+class SequenceAdmin(admin.ModelAdmin):
+    list_display = ("code", "prefixe", "annee", "dernier_numero")
+    readonly_fields = ("dernier_numero",)
+
+
+@admin.register(JournalActivite)
+class JournalAdmin(admin.ModelAdmin):
+    list_display = ("date", "utilisateur", "action", "module", "reference")
+    list_filter = ("action", "module", "date")
+    search_fields = ("reference", "motif", "utilisateur__username")
+    date_hierarchy = "date"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Document)
+class DocumentAdmin(AuteurMixin, admin.ModelAdmin):
+    list_display = ("titre", "type_document", "type_objet", "date_expiration", "cree_le")
+    list_filter = ("type_document",)
+    search_fields = ("titre",)
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ("titre", "destinataire", "priorite", "lue", "cree_le")
+    list_filter = ("priorite", "lue", "categorie")
+
+
+@admin.register(RegleAutomatisation)
+class RegleAdmin(AuteurMixin, admin.ModelAdmin):
+    list_display = ("nom", "code", "active")
+    list_filter = ("active",)
+
+
+@admin.register(PropositionAutomatique)
+class PropositionAdmin(admin.ModelAdmin):
+    list_display = ("titre", "type_proposition", "statut", "nb_recalculs", "cree_le", "valide_par")
+    list_filter = ("type_proposition", "statut")
+    readonly_fields = ("donnees_proposees", "donnees_utilisees", "raisons", "infos_manquantes",
+                       "valide_par", "decision_le", "nb_recalculs")
+
+
+@admin.register(DemandeApprobation)
+class ApprobationAdmin(admin.ModelAdmin):
+    list_display = ("etape", "type_objet", "statut", "demandeur", "approbateur", "decision_le")
+    list_filter = ("statut",)
+
+
+@admin.register(ModeleRapport)
+class ModeleRapportAdmin(AuteurMixin, admin.ModelAdmin):
+    list_display = ("nom", "type_rapport", "partage")
+
+
+@admin.register(LotImportation)
+class LotImportationAdmin(AuteurMixin, admin.ModelAdmin):
+    list_display = ("type_donnees", "statut", "nb_lignes", "nb_importees", "cree_le")
+    list_filter = ("statut", "type_donnees")

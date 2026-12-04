@@ -1,0 +1,289 @@
+"""
+Facturation, paiements, dépenses.
+
+- Une facture naît en BROUILLON, sans numéro définitif.
+- Le numéro définitif (FAC-AAAA-NNNNN) est attribué à la validation, sans doublon.
+- Une facture validée ne se modifie plus : correction par avoir ou annulation.
+- Les recharges de cartes carburant sont des mouvements de trésorerie, PAS
+  des dépenses d'exploitation : seule la consommation compte (pas de double comptage).
+"""
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models, transaction
+from django.db.models import Q, Sum
+from django.utils import timezone
+
+from core.models import Departement, Horodatage, JournalActivite, SequenceDocument
+from parc.models import Chauffeur, Vehicule
+
+ARGENT = dict(max_digits=14, decimal_places=2)
+ZERO = Decimal("0")
+
+
+def arrondi(x):
+    return Decimal(x).quantize(Decimal("1"), ROUND_HALF_UP)
+
+
+class ModePaiement(models.Model):
+    nom = models.CharField(max_length=60, unique=True)  # Espèces, Virement, Chèque, Mobile Money…
+    actif = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "mode de paiement"
+        verbose_name_plural = "modes de paiement"
+        ordering = ["nom"]
+
+    def __str__(self):
+        return self.nom
+
+
+class Taxe(models.Model):
+    nom = models.CharField(max_length=60, unique=True)  # ex. TVA
+    taux = models.DecimalField("taux (%)", max_digits=5, decimal_places=2,
+                               validators=[MinValueValidator(0), MaxValueValidator(100)])
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "taxe"
+
+    def __str__(self):
+        return f"{self.nom} {self.taux} %"
+
+
+class Client(Horodatage):
+    nom = models.CharField(max_length=150)
+    departement = models.ForeignKey(Departement, verbose_name="service interne", null=True, blank=True, on_delete=models.SET_NULL)
+    contact = models.CharField(max_length=120, blank=True)
+    telephone = models.CharField(max_length=40, blank=True)
+    email = models.EmailField(blank=True)
+    adresse = models.TextField(blank=True)
+    nif = models.CharField("NIF", max_length=40, blank=True)
+    stat = models.CharField("STAT", max_length=40, blank=True)
+    actif = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "client"
+        ordering = ["nom"]
+
+    def __str__(self):
+        return self.nom
+
+
+class Facture(Horodatage):
+    STATUTS = [("brouillon", "Brouillon"), ("non_payee", "Validée — non payée"),
+               ("partielle", "Partiellement payée"), ("payee", "Payée"), ("annulee", "Annulée")]
+
+    numero = models.CharField("numéro définitif", max_length=30, unique=True, null=True, blank=True, editable=False)
+    date = models.DateField(default=timezone.localdate)
+    echeance = models.DateField("date d'échéance", null=True, blank=True)
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="factures")
+    departement = models.ForeignKey(Departement, verbose_name="service", null=True, blank=True, on_delete=models.SET_NULL)
+    remise = models.DecimalField("remise (Ar)", **ARGENT, default=0, validators=[MinValueValidator(0)])
+    taxe = models.ForeignKey(Taxe, null=True, blank=True, on_delete=models.PROTECT)
+    taux_taxe = models.DecimalField("taux de taxe appliqué (%)", max_digits=5, decimal_places=2, default=0, editable=False)
+    montant_ht = models.DecimalField("montant hors taxe", **ARGENT, default=0, editable=False)
+    montant_taxe = models.DecimalField(**ARGENT, default=0, editable=False)
+    total = models.DecimalField("montant total", **ARGENT, default=0, editable=False)
+    montant_paye = models.DecimalField("montant payé", **ARGENT, default=0, editable=False)
+    est_avoir = models.BooleanField("avoir", default=False, editable=False)
+    facture_origine = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="avoirs", editable=False)
+    statut = models.CharField(max_length=10, choices=STATUTS, default="brouillon", db_index=True)
+    motif_annulation = models.TextField(blank=True, editable=False)
+    observations = models.TextField(blank=True)
+    valide_par = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False)
+    valide_le = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = "facture"
+        ordering = ["-date", "-id"]
+        permissions = [("valider_facture", "Peut valider une facture"), ("annuler_facture", "Peut annuler une facture")]
+
+    def __str__(self):
+        return self.numero or f"Brouillon n°{self.pk or '—'}"
+
+    @property
+    def reste_a_payer(self):
+        return max(self.total - self.montant_paye, ZERO)
+
+    def recalculer(self):
+        ht = self.lignes.aggregate(t=Sum("montant"))["t"] or ZERO
+        if self.statut == "brouillon":
+            self.taux_taxe = self.taxe.taux if self.taxe else ZERO
+        base = max(ht - self.remise, ZERO)
+        self.montant_ht = ht
+        self.montant_taxe = arrondi(base * self.taux_taxe / 100)
+        self.total = base + self.montant_taxe
+        return self.total
+
+    def maj_paiements(self):
+        self.montant_paye = self.paiements.filter(statut="valide").aggregate(t=Sum("montant"))["t"] or ZERO
+        if self.statut not in ("brouillon", "annulee"):
+            self.statut = "payee" if self.montant_paye >= self.total else ("partielle" if self.montant_paye > 0 else "non_payee")
+
+    def save(self, *args, **kwargs):
+        if self.pk and self.statut != "brouillon":
+            ancien = Facture.objects.filter(pk=self.pk).values("client_id", "remise", "taxe_id", "date").first()
+            if ancien and (ancien["client_id"], ancien["remise"], ancien["taxe_id"], ancien["date"]) != (
+                    self.client_id, self.remise, self.taxe_id, self.date):
+                raise ValidationError("Facture validée : modification interdite. Établissez un avoir.")
+        super().save(*args, **kwargs)
+
+    def valider(self, utilisateur):
+        if self.statut != "brouillon":
+            raise ValidationError("Seule une facture en brouillon peut être validée.")
+        if not self.lignes.exists():
+            raise ValidationError("La facture ne contient aucune ligne.")
+        with transaction.atomic():
+            self.recalculer()
+            self.numero = SequenceDocument.prochain("avoir" if self.est_avoir else "facture")
+            self.statut, self.valide_par, self.valide_le = "non_payee", utilisateur, timezone.now()
+            self.maj_paiements()
+            self.save()
+            for ligne in self.lignes.filter(deplacement__isnull=False).select_related("deplacement__demande"):
+                demande = ligne.deplacement.demande
+                if demande and not self.est_avoir:
+                    demande.statut = "facturee"
+                    demande.save(update_fields=["statut", "modifie_le"])
+            JournalActivite.ecrire("validation", self, utilisateur, module="finances", nouvelle={"total": str(self.total)})
+
+    def annuler(self, utilisateur, motif):
+        """Annulation tracée. Si des paiements existent, il faut un avoir."""
+        if not motif:
+            raise ValidationError("Le motif d'annulation est obligatoire.")
+        if self.statut == "annulee":
+            raise ValidationError("Facture déjà annulée.")
+        if self.montant_paye > 0:
+            raise ValidationError("Des paiements sont enregistrés : établissez un avoir.")
+        ancien = self.statut
+        self.statut, self.motif_annulation = "annulee", motif
+        super().save()
+        JournalActivite.ecrire("annulation", self, utilisateur, module="finances", motif=motif,
+                               ancienne={"statut": ancien}, nouvelle={"statut": "annulee"})
+
+    def creer_avoir(self, utilisateur, motif):
+        if self.statut in ("brouillon", "annulee"):
+            raise ValidationError("Un avoir ne s'établit que sur une facture validée.")
+        with transaction.atomic():
+            avoir = Facture.objects.create(client=self.client, departement=self.departement, est_avoir=True,
+                                           facture_origine=self, observations=f"Avoir sur {self.numero} : {motif}",
+                                           cree_par=utilisateur)
+            for l in self.lignes.all():
+                LigneFacture.objects.create(facture=avoir, description=f"Avoir — {l.description}",
+                                            quantite=l.quantite, prix_unitaire=-l.prix_unitaire)
+            avoir.recalculer()
+            avoir.save()
+        return avoir
+
+
+class LigneFacture(models.Model):
+    facture = models.ForeignKey(Facture, on_delete=models.CASCADE, related_name="lignes")
+    deplacement = models.ForeignKey("deplacements.Deplacement", null=True, blank=True, on_delete=models.PROTECT, related_name="lignes_facture")
+    description = models.CharField(max_length=255)
+    quantite = models.DecimalField("quantité", max_digits=10, decimal_places=2, default=1)
+    prix_unitaire = models.DecimalField(**ARGENT)
+    montant = models.DecimalField(**ARGENT, editable=False)
+
+    class Meta:
+        verbose_name = "ligne de facture"
+        verbose_name_plural = "lignes de facture"
+
+    def __str__(self):
+        return self.description
+
+    def clean(self):
+        if self.facture_id and self.facture.statut != "brouillon":
+            raise ValidationError("Facture validée : les lignes ne peuvent plus être modifiées.")
+
+    def save(self, *args, **kwargs):
+        self.montant = arrondi(self.quantite * self.prix_unitaire)
+        super().save(*args, **kwargs)
+
+
+class Paiement(Horodatage):
+    STATUTS = [("valide", "Validé"), ("annule", "Annulé")]
+
+    reference = models.CharField("référence", max_length=30, unique=True, editable=False)
+    facture = models.ForeignKey(Facture, on_delete=models.PROTECT, related_name="paiements")
+    date = models.DateField(default=timezone.localdate)
+    montant = models.DecimalField(**ARGENT, validators=[MinValueValidator(Decimal("0.01"))])
+    mode = models.ForeignKey(ModePaiement, verbose_name="mode de paiement", on_delete=models.PROTECT)
+    justificatif = models.FileField(upload_to="paiements/%Y/%m/", blank=True)
+    responsable = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    statut = models.CharField(max_length=10, choices=STATUTS, default="valide")
+    observations = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name = "paiement"
+        ordering = ["-date"]
+
+    def __str__(self):
+        return f"{self.reference} — {self.montant:,.0f} Ar".replace(",", " ")
+
+    @property
+    def client(self):
+        return self.facture.client
+
+    def clean(self):
+        if self.facture_id:
+            f = self.facture
+            if f.statut in ("brouillon", "annulee"):
+                raise ValidationError("Paiement impossible sur une facture en brouillon ou annulée.")
+            deja = f.paiements.filter(statut="valide").exclude(pk=self.pk).aggregate(t=Sum("montant"))["t"] or ZERO
+            if self.montant and deja + self.montant > f.total:
+                raise ValidationError({"montant": f"Le paiement dépasse le reste à payer ({f.total - deja:,.0f} Ar).".replace(",", " ")})
+
+    def save(self, *args, **kwargs):
+        if not self.reference:
+            self.reference = SequenceDocument.prochain("paiement")
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            f = Facture.objects.select_for_update().get(pk=self.facture_id)
+            f.maj_paiements()
+            Facture.objects.filter(pk=f.pk).update(montant_paye=f.montant_paye, statut=f.statut)
+
+
+class CategorieDepense(models.Model):
+    nom = models.CharField(max_length=60, unique=True)
+    cout_exploitation = models.BooleanField("compte dans le coût d'exploitation", default=True)
+
+    class Meta:
+        verbose_name = "catégorie de dépense"
+        verbose_name_plural = "catégories de dépense"
+        ordering = ["nom"]
+
+    def __str__(self):
+        return self.nom
+
+
+class Depense(Horodatage):
+    SOURCES = [("manuel", "Saisie manuelle"), ("ravitaillement", "Ravitaillement"), ("entretien", "Entretien / réparation"),
+               ("assurance", "Assurance"), ("visite", "Visite technique"), ("incident", "Incident")]
+
+    date = models.DateField(default=timezone.localdate)
+    categorie = models.ForeignKey(CategorieDepense, verbose_name="catégorie", on_delete=models.PROTECT)
+    vehicule = models.ForeignKey(Vehicule, verbose_name="véhicule", on_delete=models.PROTECT, related_name="depenses")
+    chauffeur = models.ForeignKey(Chauffeur, null=True, blank=True, on_delete=models.SET_NULL)
+    deplacement = models.ForeignKey("deplacements.Deplacement", null=True, blank=True, on_delete=models.SET_NULL)
+    montant = models.DecimalField(**ARGENT, validators=[MinValueValidator(Decimal("0.01"))])
+    fournisseur = models.CharField(max_length=150, blank=True)
+    mode_paiement = models.ForeignKey(ModePaiement, null=True, blank=True, on_delete=models.PROTECT)
+    justificatif = models.FileField(upload_to="depenses/%Y/%m/", blank=True)
+    responsable = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Lien vers l'opération d'origine : une même opération ne crée jamais deux dépenses.
+    source = models.CharField(max_length=15, choices=SOURCES, default="manuel")
+    source_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
+    observations = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name = "dépense"
+        ordering = ["-date"]
+        constraints = [
+            models.UniqueConstraint(fields=["source", "source_id"], condition=Q(source_id__isnull=False),
+                                    name="depense_une_par_operation_source")
+        ]
+
+    def __str__(self):
+        return f"{self.categorie} — {self.vehicule.immatriculation} — {self.montant:,.0f} Ar".replace(",", " ")

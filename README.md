@@ -1,0 +1,38 @@
+# Fleet Manager Pro — MMT
+
+Logiciel de gestion de parc automobile (véhicules, chauffeurs, affectations, déplacements,
+carburant, maintenance, évaluations, facturation). Django 5.2, Python 3.10+, en français,
+Ariary, fuseau Indian/Antananarivo.
+
+## Avancement
+- **Phase 1 — terminée** : base de données complète (44 tables), règles métier de base,
+  rôles et permissions, journal des activités protégé, cycle Brouillon → Validation,
+  administration utilisable, 21 tests automatiques.
+- Phases suivantes : interface moderne (design system), tableaux de bord, planning,
+  cartographie, rapports PDF/Excel, importation, assistant intelligent.
+
+## Règles importantes déjà en place
+- Solde des cartes carburant modifiable **uniquement** par transaction (verrou, atomique).
+- Transactions et journal des activités non modifiables : correction par annulation.
+- Factures : brouillon sans numéro, numéro définitif sans doublon à la validation,
+  correction par avoir ou annulation tracée.
+- Notes d'évaluation pondérées, coefficients historiques conservés.
+- Conflits d'affectation et doubles réservations détectés ; contraintes en base.
+- Aucune donnée fictive livrée.
+
+## Installation (développement)
+```sh
+pip install -r requirements.txt
+FLEET_DEBUG=1 python manage.py migrate
+FLEET_DEBUG=1 python manage.py init_fleet
+FLEET_DEBUG=1 python manage.py createsuperuser
+FLEET_DEBUG=1 python manage.py test core
+```
+
+## PythonAnywhere
+Première installation : voir `docs/INSTALLATION_PYTHONANYWHERE.md`.
+Mises à jour : `bash ~/fleet-manager-pro/deployer.sh` puis rien d'autre.
+
+## Services externes (non inclus, à configurer plus tard)
+Google Maps (clé API), envoi d'e-mails (SMTP), IA générative, GPS réel, API fournisseur
+carburant, base MySQL/PostgreSQL (compte PythonAnywhere payant).

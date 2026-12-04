@@ -1,0 +1,27 @@
+"""Mémorise l'utilisateur de la requête en cours pour le journal des activités."""
+import threading
+
+_local = threading.local()
+
+
+def utilisateur_courant():
+    return getattr(_local, "utilisateur", None)
+
+
+def ip_courante():
+    return getattr(_local, "ip", None)
+
+
+class UtilisateurCourantMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        _local.utilisateur = getattr(request, "user", None)
+        ip = request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", ""))
+        _local.ip = ip.split(",")[0].strip() or None
+        try:
+            return self.get_response(request)
+        finally:
+            _local.utilisateur = None
+            _local.ip = None
