@@ -217,8 +217,8 @@ select.inp[multiple]{height:auto;min-height:90px;padding:6px}
 .barre-filtres .inp{height:40px;width:auto;min-width:160px}
 .form-grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px}
 .form-grille .large{grid-column:1/-1}
-.champ-f label.lib{display:block;font-size:13px;font-weight:600;color:var(--texte-2);margin-bottom:6px}
-.champ-f label.lib .req{color:var(--rouge)}
+.champ-f .lib{display:block;font-size:13px;font-weight:600;color:var(--texte-2);margin-bottom:6px}
+.champ-f .lib .req{color:var(--rouge)}
 .champ-f .aide{font-size:12px;color:var(--doux);margin-top:5px}
 .champ-f .err{color:var(--rouge);font-size:12.5px;margin-top:5px}
 .champ-f.erreur .inp{border-color:var(--rouge)}
@@ -326,3 +326,14 @@ dialog.fenetre::backdrop{background:rgba(15,23,42,.55);backdrop-filter:blur(3px)
 .fenetre .f-note{margin:12px 0 0;color:var(--doux);font-size:12.5px}
 .fenetre .f-pied{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--bord);background:var(--surface-2)}
 @media (max-width:900px){.btn-installer span{display:none}.btn-installer{padding:0 11px}}
+
+/* Cases à cocher multiples (catégories de permis, rôles…) */
+.cases{display:flex;flex-wrap:wrap;gap:8px}
+.case-choix{display:inline-flex;align-items:center;gap:8px;min-width:64px;height:42px;padding:0 14px;border:1px solid var(--bord);border-radius:11px;
+  background:var(--surface);cursor:pointer;font-weight:600;color:var(--texte-2);user-select:none;transition:border-color .15s,background .15s,box-shadow .15s,transform .12s}
+.case-choix:hover{border-color:var(--bleu);transform:translateY(-1px)}
+.case-choix input{width:17px;height:17px;margin:0;accent-color:var(--bleu)}
+.case-choix:has(input:checked){border-color:var(--bleu);background:color-mix(in srgb,var(--bleu) 10%,var(--surface));color:var(--bleu);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.fichier{display:block;width:100%;padding:6px;border:1px dashed var(--bord);border-radius:10px;background:var(--surface-2);color:var(--doux)}
+.fichier::file-selector-button{font:600 13px var(--police);margin-right:10px;padding:7px 14px;border-radius:8px;border:1px solid var(--bord);background:var(--surface);color:var(--texte);cursor:pointer}
+.fichier::file-selector-button:hover{border-color:var(--bleu);color:var(--bleu)}
