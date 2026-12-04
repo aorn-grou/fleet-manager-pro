@@ -5,7 +5,7 @@ carburant, maintenance, évaluations, facturation). Django 5.2, Python 3.10+, en
 Ariary, fuseau Indian/Antananarivo.
 
 ## Avancement
-- **Phase 1 — terminée** : base de données complète (44 tables), règles métier de base,
+- **Phase 1 — terminée** : base de données complète (47 tables métier + utilisateurs, rôles et permissions de Django), règles métier de base,
   rôles et permissions, journal des activités protégé, cycle Brouillon → Validation,
   administration utilisable, 21 tests automatiques.
 - Phases suivantes : interface moderne (design system), tableaux de bord, planning,
