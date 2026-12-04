@@ -25,3 +25,23 @@ class UtilisateurCourantMiddleware:
         finally:
             _local.utilisateur = None
             _local.ip = None
+
+
+class QuestionSecreteObligatoire:
+    """Tout utilisateur connecté doit définir sa question secrète avant d'utiliser le logiciel."""
+
+    LIBRES = ("/securite/", "/admin/logout", "/deconnexion", "/static/", "/connexion", "/admin/login")
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        user = getattr(request, "user", None)
+        if (user is not None and user.is_authenticated and request.path.startswith("/admin")
+                and not request.path.startswith(self.LIBRES)):
+            from .models import QuestionSecrete
+
+            if not QuestionSecrete.objects.filter(utilisateur=user).exists():
+                from django.shortcuts import redirect
+                return redirect("question_secrete")
+        return self.get_response(request)

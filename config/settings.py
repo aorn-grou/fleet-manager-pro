@@ -63,6 +63,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.UtilisateurCourantMiddleware",
+    "core.middleware.QuestionSecreteObligatoire",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -77,7 +78,6 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
-                "core.context.installation",
             ],
         },
     },
@@ -142,7 +142,7 @@ MEDIA_URL = "/documents/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-LOGIN_URL = "/admin/login/"
+LOGIN_URL = "/connexion/"
 
 # --- Sécurité en production --------------------------------------------------
 if not DEBUG:

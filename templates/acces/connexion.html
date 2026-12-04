@@ -1,0 +1,14 @@
+{% extends "acces/base.html" %}
+{% block contenu %}
+<h2>Bon retour 👋</h2>
+<p class="sous">Connectez-vous pour accéder au tableau de bord du parc.</p>
+{% if erreur %}<div class="alerte erreur">{{ erreur }}</div>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="champ"><label for="u">Nom d'utilisateur</label><input id="u" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" required autofocus></div>
+  <div class="champ"><label for="p">Mot de passe</label><div class="oeil"><input id="p" type="password" name="password" autocomplete="current-password" required><button type="button" aria-label="Afficher">👁</button></div></div>
+  <div class="ligne"><span></span><a class="lien" href="{% url 'mot_de_passe_oublie' %}">Mot de passe oublié ?</a></div>
+  <button class="bouton" type="submit">Se connecter</button>
+</form>
+<p class="bas">Pas de compte ? Demandez-le à votre administrateur.</p>
+{% endblock %}

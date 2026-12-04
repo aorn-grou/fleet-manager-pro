@@ -1,0 +1,11 @@
+{% extends "acces/base.html" %}
+{% block titre %}Mot de passe oublié{% endblock %}
+{% block contenu %}
+<h2>Mot de passe oublié</h2>
+<p class="sous">Indiquez votre nom d'utilisateur. Nous vous poserons votre question secrète.</p>
+<form method="post" novalidate>{% csrf_token %}
+  {% include "acces/_champ.html" with f=form.username %}
+  <button class="bouton" type="submit">Continuer</button>
+</form>
+<p class="bas"><a class="lien" href="{% url 'connexion' %}">← Retour à la connexion</a></p>
+{% endblock %}

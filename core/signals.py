@@ -5,7 +5,7 @@ from django.dispatch import receiver
 from django.forms.models import model_to_dict
 
 APPS_SUIVIES = {"core", "parc", "deplacements", "carburant", "maintenance", "evaluations", "finances"}
-EXCLUS = {"JournalActivite", "Notification", "SequenceDocument", "TransactionCarte"}
+EXCLUS = {"JournalActivite", "Notification", "SequenceDocument", "TransactionCarte", "QuestionSecrete", "TentativeConnexion"}
 
 
 def _suivi(sender):
@@ -64,3 +64,14 @@ def journaliser_connexion(sender, request, user, **kwargs):
     from .models import JournalActivite
 
     JournalActivite.ecrire("connexion", utilisateur=user, module="authentification", reference=user.get_username())
+
+
+from django.contrib.auth import get_user_model  # noqa: E402
+from django.db.models.signals import m2m_changed  # noqa: E402
+
+
+@receiver(m2m_changed, sender=get_user_model().groups.through)
+def acces_logiciel_selon_role(sender, instance, action, **kwargs):
+    """Un utilisateur qui reçoit un rôle peut se connecter au logiciel."""
+    if action == "post_add" and not instance.is_staff:
+        type(instance).objects.filter(pk=instance.pk).update(is_staff=True)

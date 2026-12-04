@@ -1,0 +1,15 @@
+{% extends "acces/base.html" %}
+{% block titre %}Nouveau mot de passe{% endblock %}
+{% block contenu %}
+<h2>Répondez à votre question</h2>
+<p class="sous">Compte : <b>{{ username }}</b></p>
+{% if bloque %}<div class="alerte erreur">Trop de mauvaises réponses. Réessayez dans {{ bloque }} minute{{ bloque|pluralize }}.</div>{% endif %}
+<div class="question-affichee">🔐 {{ question }}</div>
+<form method="post" novalidate>{% csrf_token %}
+  {% include "acces/_champ.html" with f=form.reponse %}
+  {% include "acces/_champ.html" with f=form.password1 %}
+  {% include "acces/_champ.html" with f=form.password2 %}
+  <button class="bouton" type="submit"{% if bloque %} disabled{% endif %}>Changer mon mot de passe</button>
+</form>
+<p class="bas"><a class="lien" href="?recommencer=1">Ce n'est pas mon compte</a> · <a class="lien" href="{% url 'connexion' %}">Connexion</a></p>
+{% endblock %}

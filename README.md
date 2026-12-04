@@ -7,7 +7,10 @@ Ariary, fuseau Indian/Antananarivo.
 ## Avancement
 - **Phase 1 — terminée** : base de données complète (47 tables métier + utilisateurs, rôles et permissions de Django), règles métier de base,
   rôles et permissions, journal des activités protégé, cycle Brouillon → Validation,
-  administration utilisable, 21 tests automatiques.
+  administration utilisable, 26 tests automatiques.
+- **Design et sécurité** : pages d'accès modernes (logo MMT, palette du cahier des charges, mode sombre),
+  tableau de bord avec chiffres réels et alertes, question secrète obligatoire, mot de passe oublié en ligne,
+  blocage 15 min après 5 échecs, premier administrateur créé en ligne.
 - Phases suivantes : interface moderne (design system), tableaux de bord, planning,
   cartographie, rapports PDF/Excel, importation, assistant intelligent.
 

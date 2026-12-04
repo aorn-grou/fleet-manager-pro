@@ -249,15 +249,53 @@ class Automatisation(Base):
             j.delete()
 
 
-class InstallationEnLigne(TestCase):
-    def test_creation_premier_admin_puis_page_fermee(self):
+class AccesEtSecurite(TestCase):
+    def setUp(self):
         call_command("init_fleet", verbosity=0)
-        r = self.client.get("/admin/login/")
-        self.assertContains(r, "Créer le compte administrateur")
-        r = self.client.post("/installation/", {"username": "toky", "password1": "Parc-Auto-2026!", "password2": "Parc-Auto-2026!"})
-        self.assertRedirects(r, "/admin/", fetch_redirect_response=False)
+
+    def installer(self):
+        return self.client.post("/installation/", {
+            "username": "toky", "password1": "Parc-Auto-2026!", "password2": "Parc-Auto-2026!",
+            "question": "Quel est votre plat préféré ?", "reponse": "Romazava"})
+
+    def test_installation_en_ligne_puis_page_fermee(self):
+        self.assertRedirects(self.client.get("/connexion/"), "/installation/", fetch_redirect_response=False)
+        self.assertRedirects(self.installer(), "/admin/", fetch_redirect_response=False)
         u = User.objects.get(username="toky")
         self.assertTrue(u.is_superuser and u.groups.filter(name="Administrateur").exists())
+        self.assertTrue(u.question_secrete.verifier("  ROMAZAVA "))
+        self.assertEqual(self.client.get("/admin/").status_code, 200)  # tableau de bord
         self.client.logout()
-        self.assertRedirects(self.client.get("/installation/"), "/admin/", fetch_redirect_response=False)
-        self.assertNotContains(self.client.get("/admin/login/"), "Créer le compte administrateur")
+        self.assertRedirects(self.client.get("/installation/"), "/connexion/", fetch_redirect_response=False)
+
+    def test_blocage_apres_5_echecs(self):
+        self.installer()
+        self.client.logout()
+        for _ in range(5):
+            r = self.client.post("/connexion/", {"username": "toky", "password": "mauvais"})
+        r = self.client.post("/connexion/", {"username": "toky", "password": "Parc-Auto-2026!"})
+        self.assertContains(r, "Trop de tentatives")
+
+    def test_mot_de_passe_oublie_par_question(self):
+        self.installer()
+        self.client.logout()
+        self.client.post("/mot-de-passe-oublie/", {"username": "TOKY"})
+        r = self.client.get("/mot-de-passe-oublie/")
+        self.assertContains(r, "plat préféré")
+        r = self.client.post("/mot-de-passe-oublie/", {"reponse": "faux", "password1": "Nouveau-2026!x", "password2": "Nouveau-2026!x"})
+        self.assertContains(r, "Réponse incorrecte")
+        r = self.client.post("/mot-de-passe-oublie/", {"reponse": "romazava", "password1": "Nouveau-2026!x", "password2": "Nouveau-2026!x"})
+        self.assertRedirects(r, "/connexion/", fetch_redirect_response=False)
+        self.assertTrue(User.objects.get(username="toky").check_password("Nouveau-2026!x"))
+
+    def test_question_secrete_obligatoire(self):
+        User.objects.create_superuser("chef", password="Parc-Auto-2026!")
+        self.client.post("/connexion/", {"username": "chef", "password": "Parc-Auto-2026!"})
+        self.assertRedirects(self.client.get("/admin/"), "/securite/question/", fetch_redirect_response=False)
+
+    def test_role_donne_acces(self):
+        from django.contrib.auth.models import Group
+        u = User.objects.create_user("chauffeur1", password="Parc-Auto-2026!")
+        u.groups.add(Group.objects.get(name="Chauffeur"))
+        u.refresh_from_db()
+        self.assertTrue(u.is_staff)

@@ -1,0 +1,38 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block titre %}Connexion{% endblock %} · Fleet Manager Pro</title>
+<link rel="icon" href="{% static 'img/logo-mmt.png' %}">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/acces.css' %}">
+</head>
+<body>
+<div class="ecran">
+  <aside class="marque">
+    <div class="logo-bloc"><img src="{% static 'img/logo-mmt.png' %}" alt="MMT"><div><b>Fleet Manager Pro</b><span>Madagascar Medical Technology</span></div></div>
+    <div class="accroche">
+      <h1>Votre parc automobile,<br><em>sous contrôle.</em></h1>
+      <p>Véhicules, chauffeurs, déplacements, carburant, entretiens et factures réunis dans un seul outil sécurisé.</p>
+      <ul class="atouts">
+        <li><i>🚗</i>Disponibilités et affectations en temps réel</li>
+        <li><i>⛽</i>Cartes carburant et consommations maîtrisées</li>
+        <li><i>🛡️</i>Chaque décision validée par un responsable</li>
+      </ul>
+    </div>
+    <div class="pied">© {% now "Y" %} MMT · Accès réservé au personnel autorisé</div>
+  </aside>
+  <main class="zone"><div class="carte">
+    {% for m in messages %}<div class="alerte {% if m.tags == 'error' %}erreur{% elif m.tags == 'success' %}succes{% else %}info{% endif %}">{{ m }}</div>{% endfor %}
+    {% block contenu %}{% endblock %}
+  </div></main>
+</div>
+<script>
+document.querySelectorAll('.oeil button').forEach(function(b){b.addEventListener('click',function(){var i=b.previousElementSibling;var v=i.type==='password';i.type=v?'text':'password';b.textContent=v?'🙈':'👁';b.setAttribute('aria-label',v?'Masquer':'Afficher');});});
+document.querySelectorAll('form').forEach(function(f){f.addEventListener('submit',function(){var b=f.querySelector('.bouton');if(b){setTimeout(function(){b.disabled=true;b.textContent='Veuillez patienter…';},0);}});});
+var s=document.getElementById('id_question'),p=document.getElementById('bloc-perso');
+function maj(){if(s&&p){p.classList.toggle('cache',s.value!=='__autre__');}}if(s){s.addEventListener('change',maj);maj();}
+</script>
+</body>
+</html>

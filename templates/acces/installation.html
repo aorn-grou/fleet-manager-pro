@@ -1,0 +1,19 @@
+{% extends "acces/base.html" %}
+{% block titre %}Installation{% endblock %}
+{% block contenu %}
+<h2>Bienvenue sur Fleet Manager Pro</h2>
+<p class="sous">Créez le compte administrateur. Il aura tous les droits, et cette page disparaîtra ensuite.</p>
+{% if form.non_field_errors %}<div class="alerte erreur">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+  {% include "acces/_champ.html" with f=form.username %}
+  <div class="deux">{% include "acces/_champ.html" with f=form.first_name %}{% include "acces/_champ.html" with f=form.last_name %}</div>
+  {% include "acces/_champ.html" with f=form.email %}
+  {% include "acces/_champ.html" with f=form.password1 %}
+  {% include "acces/_champ.html" with f=form.password2 %}
+  <div class="section">Question secrète</div>
+  {% include "acces/_champ.html" with f=form.question %}
+  {% include "acces/_champ.html" with f=form.question_perso id_bloc="bloc-perso" %}
+  {% include "acces/_champ.html" with f=form.reponse %}
+  <button class="bouton" type="submit">Créer mon compte</button>
+</form>
+{% endblock %}

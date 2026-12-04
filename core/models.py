@@ -456,3 +456,88 @@ class LotImportation(Horodatage):
 
     def __str__(self):
         return f"{self.type_donnees} — {self.cree_le:%d/%m/%Y}"
+
+
+# --------------------------------------------------------------------------
+# Sécurité : question secrète et blocage des tentatives
+# --------------------------------------------------------------------------
+def normaliser_reponse(texte):
+    """Ignore majuscules, accents et espaces en trop : « Éléphant » = « elephant »."""
+    import unicodedata
+
+    texte = unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode()
+    return " ".join(texte.lower().split())
+
+
+class QuestionSecrete(models.Model):
+    QUESTIONS = [
+        "Quel est le nom de votre premier animal ?",
+        "Dans quelle ville est née votre mère ?",
+        "Quel est le nom de votre école primaire ?",
+        "Quel est le prénom de votre meilleur ami d'enfance ?",
+        "Quel est votre plat préféré ?",
+        "Quel est le surnom que l'on vous donnait enfant ?",
+    ]
+
+    utilisateur = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="question_secrete")
+    question = models.CharField(max_length=200)
+    reponse_hash = models.CharField(max_length=200, editable=False)
+    modifie_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "question secrète"
+        verbose_name_plural = "questions secrètes"
+
+    def __str__(self):
+        return f"{self.utilisateur} — {self.question}"
+
+    def definir_reponse(self, reponse):
+        from django.contrib.auth.hashers import make_password
+
+        self.reponse_hash = make_password(normaliser_reponse(reponse))
+
+    def verifier(self, reponse):
+        from django.contrib.auth.hashers import check_password
+
+        return check_password(normaliser_reponse(reponse), self.reponse_hash)
+
+
+class TentativeConnexion(models.Model):
+    """Compte les échecs (connexion ou question secrète) et bloque temporairement."""
+
+    cle = models.CharField(max_length=200, unique=True)
+    echecs = models.PositiveSmallIntegerField(default=0)
+    bloque_jusqua = models.DateTimeField(null=True, blank=True)
+    derniere = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "tentative échouée"
+        verbose_name_plural = "tentatives échouées"
+
+    MAX_ECHECS = 5
+    MINUTES_BLOCAGE = 15
+
+    @classmethod
+    def minutes_restantes(cls, cle):
+        t = cls.objects.filter(cle=cle, bloque_jusqua__gt=timezone.now()).first()
+        if not t:
+            return 0
+        return max(1, int((t.bloque_jusqua - timezone.now()).total_seconds() // 60) + 1)
+
+    @classmethod
+    def echec(cls, cle):
+        t, _ = cls.objects.get_or_create(cle=cle)
+        if t.bloque_jusqua and t.bloque_jusqua <= timezone.now():
+            t.echecs = 0
+            t.bloque_jusqua = None
+        t.echecs += 1
+        if t.echecs >= cls.MAX_ECHECS:
+            from datetime import timedelta
+
+            t.bloque_jusqua = timezone.now() + timedelta(minutes=cls.MINUTES_BLOCAGE)
+        t.save()
+        return cls.MAX_ECHECS - t.echecs if not t.bloque_jusqua else 0
+
+    @classmethod
+    def reussite(cls, cle):
+        cls.objects.filter(cle=cle).delete()

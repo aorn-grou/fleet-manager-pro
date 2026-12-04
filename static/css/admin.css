@@ -1,0 +1,92 @@
+/* Fleet Manager Pro — thème de l'administration (palette du cahier des charges) */
+:root,html[data-theme="light"]{
+ --primary:#2563EB;--secondary:#0F172A;--accent:#06B6D4;--primary-fg:#fff;
+ --body-fg:#0F172A;--body-bg:#F8FAFC;--body-quiet-color:#64748B;--body-loud-color:#0F172A;
+ --header-color:#CBD5E1;--header-branding-color:#fff;--header-bg:#0F172A;--header-link-color:#E2E8F0;
+ --breadcrumbs-fg:#64748B;--breadcrumbs-link-fg:#2563EB;--breadcrumbs-bg:#fff;
+ --link-fg:#2563EB;--link-hover-color:#1D4ED8;--link-selected-fg:#1D4ED8;
+ --hairline-color:#E2E8F0;--border-color:#E2E8F0;
+ --error-fg:#EF4444;--message-success-bg:#ECFDF5;--message-warning-bg:#FFFBEB;--message-error-bg:#FEF2F2;
+ --darkened-bg:#F1F5F9;--selected-bg:#EFF6FF;--selected-row:#EFF6FF;
+ --button-fg:#fff;--button-bg:#2563EB;--button-hover-bg:#1D4ED8;
+ --default-button-bg:#2563EB;--default-button-hover-bg:#1D4ED8;
+ --close-button-bg:#94A3B8;--close-button-hover-bg:#64748B;--delete-button-bg:#EF4444;--delete-button-hover-bg:#DC2626;
+ --object-tools-fg:#fff;--object-tools-bg:#2563EB;--object-tools-hover-bg:#1D4ED8;
+ --font-family-primary:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+ --primary:#3B82F6;--secondary:#020617;--header-bg:#020617;--body-fg:#E2E8F0;--body-bg:#0B1220;--body-quiet-color:#94A3B8;
+ --body-loud-color:#F8FAFC;--breadcrumbs-bg:#0F172A;--hairline-color:#1E293B;--border-color:#1E293B;--darkened-bg:#111A2E;
+ --selected-bg:#1E293B;--selected-row:#13213B;--link-fg:#60A5FA;--link-hover-color:#93C5FD;--button-bg:#2563EB;--default-button-bg:#2563EB}}
+html[data-theme="dark"]{
+ --primary:#3B82F6;--secondary:#020617;--header-bg:#020617;--body-fg:#E2E8F0;--body-bg:#0B1220;--body-quiet-color:#94A3B8;
+ --body-loud-color:#F8FAFC;--breadcrumbs-bg:#0F172A;--hairline-color:#1E293B;--border-color:#1E293B;--darkened-bg:#111A2E;
+ --selected-bg:#1E293B;--selected-row:#13213B;--link-fg:#60A5FA;--link-hover-color:#93C5FD;--button-bg:#2563EB;--default-button-bg:#2563EB}
+body{-webkit-font-smoothing:antialiased;font-size:15px}
+#header{padding:10px 28px;background:var(--header-bg);box-shadow:0 1px 0 rgba(255,255,255,.06)}
+.fm-marque{display:flex;align-items:center;gap:10px;color:#fff!important;font-weight:500;font-size:19px;letter-spacing:-.01em}
+.fm-marque img{width:34px;height:34px;background:#fff;border-radius:9px;padding:3px;object-fit:contain}
+.fm-marque b{background:linear-gradient(90deg,#60A5FA,#22D3EE);-webkit-background-clip:text;background-clip:text;color:transparent}
+#user-tools{font-size:13px;text-transform:none;letter-spacing:0}
+#user-tools a,#logout-form button{border-bottom:0!important;color:#CBD5E1}
+#user-tools a:hover,#logout-form button:hover{color:#fff;text-decoration:underline}
+div.breadcrumbs{padding:12px 28px;border-bottom:1px solid var(--hairline-color);font-size:13px}
+#content{padding:24px 28px}
+#content h1{font-size:24px;font-weight:700;letter-spacing:-.02em;color:var(--body-loud-color)}
+#content h2{font-weight:600}
+/* Menu latéral */
+#nav-sidebar{background:var(--body-bg);border-right:1px solid var(--hairline-color)}
+#nav-sidebar .module caption,#nav-sidebar .module th a{font-size:13.5px}
+.module{border-radius:12px;overflow:hidden;background:var(--body-bg);box-shadow:0 1px 2px rgba(15,23,42,.04);border:1px solid var(--hairline-color)}
+.module h2,.module caption,.inline-group h2{background:var(--secondary);font-size:12px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:10px 14px}
+.module caption a{color:#fff}
+#nav-sidebar .module{border-radius:10px;margin-bottom:12px}
+#nav-sidebar .current-app .section:link,#nav-sidebar .current-app .section:visited{color:#93C5FD}
+#nav-sidebar .current-model{background:var(--selected-bg)}
+#toggle-nav-sidebar{background:var(--body-bg);border-color:var(--hairline-color);border-radius:0 8px 8px 0}
+/* Tableaux */
+#changelist table thead th,table thead th{background:var(--darkened-bg);color:var(--body-quiet-color);font-size:12px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+table tbody tr:hover td,table tbody tr:hover th{background:var(--selected-row)}
+td,th{padding:10px 12px;vertical-align:middle}
+#changelist-filter{border-radius:12px;border:1px solid var(--hairline-color);overflow:hidden}
+#changelist-filter h2{background:var(--secondary);border-radius:0}
+#changelist .actions{border-radius:10px 10px 0 0}
+#toolbar{border-radius:10px;border:1px solid var(--hairline-color);background:var(--darkened-bg)}
+/* Champs et boutons */
+input[type=text],input[type=password],input[type=email],input[type=url],input[type=number],input[type=tel],textarea,select,.vTextField{
+ border:1px solid var(--border-color);border-radius:8px;padding:8px 10px;font-size:14px;transition:border-color .15s,box-shadow .15s}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.button,input[type=submit],input[type=button],.submit-row input,a.button{border-radius:8px;padding:9px 16px;font-weight:600}
+.submit-row{border-radius:12px;border:1px solid var(--hairline-color);background:var(--darkened-bg)}
+.object-tools a{border-radius:999px;padding:6px 14px;font-weight:600;text-transform:none;letter-spacing:0}
+ul.messagelist li{border-radius:10px;margin-bottom:8px;font-size:14px}
+fieldset.module{padding:0}
+.form-row{padding:12px 14px}
+.help,p.help{color:var(--body-quiet-color)}
+/* Tableau de bord */
+.fm-bonjour{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.fm-bonjour h1{margin:0!important}
+.fm-bonjour p{margin:4px 0 0;color:var(--body-quiet-color)}
+.fm-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-bottom:22px}
+.fm-carte{display:block;text-decoration:none!important;background:var(--body-bg);border:1px solid var(--hairline-color);border-radius:14px;padding:16px 18px;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:transform .12s,box-shadow .12s;position:relative;overflow:hidden}
+.fm-carte:hover{transform:translateY(-2px);box-shadow:0 10px 24px -12px rgba(15,23,42,.25)}
+.fm-carte::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--c,#2563EB)}
+.fm-carte .t{font-size:12.5px;color:var(--body-quiet-color);font-weight:600;text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between}
+.fm-carte .v{font-size:30px;font-weight:700;letter-spacing:-.02em;color:var(--body-loud-color);margin:6px 0 2px;line-height:1.1}
+.fm-carte .d{font-size:13px;color:var(--body-quiet-color)}
+.fm-titre{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--body-quiet-color);margin:6px 0 10px}
+.fm-barre{display:flex;height:10px;border-radius:999px;overflow:hidden;background:var(--darkened-bg);margin:10px 0 8px}
+.fm-barre span{display:block;height:100%}
+.fm-legende{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--body-quiet-color)}
+.fm-legende i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.fm-panneau{background:var(--body-bg);border:1px solid var(--hairline-color);border-radius:14px;padding:16px 18px;margin-bottom:22px}
+.fm-alertes{list-style:none;margin:0;padding:0}
+.fm-alertes li{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--hairline-color);font-size:14px}
+.fm-alertes li:last-child{border-bottom:0}
+.fm-pastille{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.fm-urgent{background:#FEE2E2;color:#B91C1C}.fm-attention{background:#FEF3C7;color:#92400E}.fm-info{background:#DBEAFE;color:#1E40AF}
+.fm-vide{color:var(--body-quiet-color);font-size:14px;padding:6px 0}
+.fm-rapides{display:flex;gap:8px;flex-wrap:wrap}
+.fm-rapides a{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid var(--hairline-color);background:var(--body-bg);font-weight:600;font-size:13.5px;text-decoration:none}
+.fm-rapides a:hover{border-color:var(--primary);background:var(--selected-bg)}
+@media (max-width:767px){#header{padding:10px 14px}#content{padding:16px 14px}.fm-carte .v{font-size:24px}}

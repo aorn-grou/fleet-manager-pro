@@ -1,8 +1,8 @@
 from django.contrib import admin
 
 from .models import (DemandeApprobation, Departement, Document, Entreprise, JournalActivite, LotImportation,
-                     ModeleRapport, Notification, Parametre, PropositionAutomatique, RegleAutomatisation,
-                     SequenceDocument)
+                     ModeleRapport, Notification, Parametre, PropositionAutomatique, QuestionSecrete,
+                     RegleAutomatisation, SequenceDocument, TentativeConnexion)
 
 admin.site.site_header = "Fleet Manager Pro — MMT"
 admin.site.site_title = "Fleet Manager Pro"
@@ -102,3 +102,24 @@ class ModeleRapportAdmin(AuteurMixin, admin.ModelAdmin):
 class LotImportationAdmin(AuteurMixin, admin.ModelAdmin):
     list_display = ("type_donnees", "statut", "nb_lignes", "nb_importees", "cree_le")
     list_filter = ("statut", "type_donnees")
+
+
+@admin.register(QuestionSecrete)
+class QuestionSecreteAdmin(admin.ModelAdmin):
+    """Supprimer la question d'un utilisateur l'oblige à en choisir une nouvelle à sa prochaine connexion."""
+    list_display = ("utilisateur", "question", "modifie_le")
+    fields = ("utilisateur", "question", "modifie_le")
+    readonly_fields = ("utilisateur", "question", "modifie_le")
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(TentativeConnexion)
+class TentativeAdmin(admin.ModelAdmin):
+    """Supprimer une ligne débloque immédiatement le compte."""
+    list_display = ("cle", "echecs", "bloque_jusqua", "derniere")
+    readonly_fields = ("cle", "echecs", "bloque_jusqua", "derniere")
+
+    def has_add_permission(self, request):
+        return False

@@ -1,0 +1,33 @@
+{% extends "admin/index.html" %}
+{% load fleet %}
+{% block content_title %}{% endblock %}
+{% block content %}
+{% tableau_de_bord as tdb %}
+<div class="fm-bonjour">
+  <div><h1>Bonjour {{ user.first_name|default:user.username }} 👋</h1><p>Situation du parc au {% now "d/m/Y à H:i" %}</p></div>
+  <div class="fm-rapides">
+    {% if perms.deplacements.add_demandedeplacement %}<a href="/admin/deplacements/demandedeplacement/add/">＋ Demande de déplacement</a>{% endif %}
+    {% if perms.carburant.add_ravitaillement %}<a href="/admin/carburant/ravitaillement/add/">⛽ Ravitaillement</a>{% endif %}
+    {% if perms.parc.add_vehicule %}<a href="/admin/parc/vehicule/add/">🚗 Véhicule</a>{% endif %}
+    {% if perms.parc.add_chauffeur %}<a href="/admin/parc/chauffeur/add/">👤 Chauffeur</a>{% endif %}
+  </div>
+</div>
+{% if tdb.cartes %}
+<div class="fm-grille">
+  {% for c in tdb.cartes %}<a class="fm-carte" href="{{ c.u }}" style="--c:{{ c.c }}"><div class="t">{{ c.t }}</div><div class="v">{{ c.v }}</div><div class="d">{{ c.d }}</div></a>{% endfor %}
+</div>
+{% endif %}
+{% if tdb.repartition %}
+<div class="fm-panneau"><div class="fm-titre">Répartition des véhicules</div>
+  <div class="fm-barre">{% for r in tdb.repartition %}<span style="width:{{ r.p|stringformat:'s' }}%;background:{{ r.c }}" title="{{ r.l }} : {{ r.n }}"></span>{% endfor %}</div>
+  <div class="fm-legende">{% for r in tdb.repartition %}<span><i style="background:{{ r.c }}"></i>{{ r.l }} : <b>{{ r.n }}</b></span>{% endfor %}</div>
+</div>
+{% endif %}
+<div class="fm-panneau"><div class="fm-titre">Alertes</div>
+  {% if tdb.alertes %}<ul class="fm-alertes">{% for a in tdb.alertes %}<li><span class="fm-pastille fm-{{ a.n }}">{% if a.n == "urgent" %}Urgent{% elif a.n == "attention" %}Attention{% else %}Info{% endif %}</span><a href="{{ a.u }}">{{ a.m }}</a></li>{% endfor %}</ul>
+  {% else %}<p class="fm-vide">✅ Aucune alerte pour le moment.{% if not tdb.repartition %} Commencez par enregistrer vos véhicules et vos chauffeurs.{% endif %}</p>{% endif %}
+</div>
+<div class="fm-titre">Tous les modules</div>
+{{ block.super }}
+{% endblock %}
+{% block sidebar %}{% endblock %}

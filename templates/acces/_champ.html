@@ -1,0 +1,6 @@
+<div class="champ{% if cache %} cache{% endif %}"{% if id_bloc %} id="{{ id_bloc }}"{% endif %}>
+  <label for="{{ f.id_for_label }}">{{ f.label }}</label>
+  {% if f.field.widget.input_type == "password" %}<div class="oeil">{{ f }}<button type="button" aria-label="Afficher">👁</button></div>{% else %}{{ f }}{% endif %}
+  {% if f.help_text %}<div class="aide">{{ f.help_text|safe }}</div>{% endif %}
+  {% for e in f.errors %}<p class="err">{{ e }}</p>{% endfor %}
+</div>
