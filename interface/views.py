@@ -1,0 +1,351 @@
+"""Vues de la nouvelle interface Fleet Manager Pro."""
+from django import forms
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import Group
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import ProtectedError, Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from core.models import Entreprise, JournalActivite, Notification
+
+from . import actions as actions_metier
+from .assistant import QUESTIONS
+from .outils import formulaire, jeux_de_lignes, libelle_champ, styliser, valeur
+from .registre import MODULES, PAR_CLE
+from .tableau import donnees
+
+User = get_user_model()
+
+
+def _module(cle, request, perm="view"):
+    module = PAR_CLE.get(cle)
+    if not module:
+        raise Http404
+    if not request.user.has_perm(module.perm(perm)):
+        raise PermissionDenied
+    return module
+
+
+def _messages_erreur(request, e):
+    textes = e.messages if hasattr(e, "messages") else [str(e)]
+    for t in textes:
+        messages.error(request, t)
+
+
+@login_required
+def tableau_de_bord(request):
+    return render(request, "interface/tableau_de_bord.html", {"d": donnees(request.user), "titre": "Tableau de bord"})
+
+
+@login_required
+def liste(request, cle):
+    module = _module(cle, request)
+    model = module.model
+    qs = model.objects.all()
+    if module.filtre_defaut:
+        qs = qs.filter(**module.filtre_defaut)
+    if module.tri:
+        qs = qs.order_by(*module.tri)
+    q = request.GET.get("q", "").strip()
+    if q and module.recherche:
+        cond = Q()
+        for champ in module.recherche:
+            cond |= Q(**{f"{champ}__icontains": q})
+        qs = qs.filter(cond)
+    filtres = []
+    for nom in module.filtres:
+        f = model._meta.get_field(nom)
+        choix = list(f.choices) if f.choices else (
+            [("1", "Oui"), ("0", "Non")] if f.get_internal_type() == "BooleanField"
+            else [(o.pk, str(o)) for o in f.related_model.objects.all()[:200]] if f.is_relation else [])
+        val = request.GET.get(nom, "")
+        if val:
+            if f.get_internal_type() == "BooleanField":
+                qs = qs.filter(**{nom: val == "1"})
+            else:
+                qs = qs.filter(**{nom: val})
+        filtres.append({"nom": nom, "libelle": libelle_champ(model, nom), "choix": [(str(k), v) for k, v in choix], "val": val})
+    rel = [c for c in module.colonnes if model._meta.get_field(c).is_relation] if module.colonnes else []
+    if rel:
+        qs = qs.select_related(*rel)
+    total = qs.count()
+    page = Paginator(qs, 25).get_page(request.GET.get("page"))
+    lignes = [{"pk": o.pk, "cellules": [valeur(o, c) for c in module.colonnes]} for o in page]
+    params = request.GET.copy()
+    params.pop("page", None)
+    return render(request, "interface/liste.html", {
+        "module": module, "titre": module.titre, "lignes": lignes, "page": page, "total": total, "q": q,
+        "entetes": [libelle_champ(model, c) for c in module.colonnes], "filtres": filtres,
+        "params": params.urlencode(), "peut_ajouter": not module.lecture_seule and request.user.has_perm(module.perm("add")),
+    })
+
+
+META = ("cree_le", "modifie_le", "cree_par")
+
+
+def _champs_affiches(obj):
+    res, fin = [], []
+    for f in obj._meta.get_fields():
+        if f.auto_created and not f.concrete:
+            continue
+        if f.many_to_many:
+            vals = ", ".join(str(x) for x in getattr(obj, f.name).all()) or "—"
+            res.append((f.verbose_name.capitalize(), vals))
+            continue
+        if not f.concrete or f.name in ("id",):
+            continue
+        cible = fin if f.name in META else res
+        if f.name == "cree_par" and not obj.cree_par_id:
+            continue
+        cible.append((f.verbose_name.capitalize(), valeur(obj, f.name)))
+    return res + fin
+
+
+@login_required
+def fiche(request, cle, pk):
+    module = _module(cle, request)
+    obj = get_object_or_404(module.model, pk=pk)
+    actions = [a for nom in module.actions if (a := actions_metier.ACTIONS[nom]).visible(obj) and request.user.has_perm(a.perm)]
+    lignes = []
+    from django.apps import apps
+    for modele, fk, champs in module.lignes:
+        L = apps.get_model(modele)
+        objets = L.objects.filter(**{fk: obj})
+        lignes.append({"titre": L._meta.verbose_name_plural.capitalize(),
+                       "entetes": [libelle_champ(L, c) for c in champs] + (["Montant"] if hasattr(L, "montant") else []),
+                       "rangs": [[valeur(o, c) for c in champs] + ([valeur(o, "montant")] if hasattr(L, "montant") else []) for o in objets]})
+    historique = JournalActivite.objects.filter(type_objet__model=module.model._meta.model_name,
+                                                type_objet__app_label=module.model._meta.app_label,
+                                                id_objet=str(obj.pk)).select_related("utilisateur")[:10]
+    modifiable = (not module.lecture_seule and request.user.has_perm(module.perm("change"))
+                  and getattr(obj, "statut", "brouillon") not in ("validee", "valide", "annulee", "annule", "payee", "partielle", "non_payee", "effectuee"))
+    return render(request, "interface/fiche.html", {
+        "module": module, "obj": obj, "titre": str(obj), "champs": _champs_affiches(obj), "actions": actions,
+        "lignes": lignes, "historique": historique, "modifiable": modifiable,
+        "anomalies": getattr(obj, "anomalies", None),
+        "supprimable": modifiable and request.user.has_perm(module.perm("delete")),
+    })
+
+
+@login_required
+def editer(request, cle, pk=None):
+    module = _module(cle, request, "change" if pk else "add")
+    if module.lecture_seule:
+        raise PermissionDenied
+    obj = get_object_or_404(module.model, pk=pk) if pk else None
+    Form = formulaire(module)
+    form = styliser(Form(request.POST or None, request.FILES or None, instance=obj))
+    jeux = [(t, FS(request.POST or None, instance=obj or module.model(), prefix=f"l{i}"))
+            for i, (t, FS) in enumerate(jeux_de_lignes(module))]
+    for _, fs in jeux:
+        for f in fs.forms:
+            styliser(f)
+    if request.method == "POST":
+        if form.is_valid() and all(fs.is_valid() for _, fs in jeux):
+            try:
+                with transaction.atomic():
+                    nouvel = form.save(commit=False)
+                    if not pk and hasattr(nouvel, "cree_par_id"):
+                        nouvel.cree_par = request.user
+                    if not pk and hasattr(nouvel, "demandeur_id") and not nouvel.demandeur_id:
+                        nouvel.demandeur = request.user
+                    if not pk and hasattr(nouvel, "evaluateur_id") and not nouvel.evaluateur_id:
+                        nouvel.evaluateur = request.user
+                    nouvel.save()
+                    form.save_m2m()
+                    for _, fs in jeux:
+                        fs.instance = nouvel
+                        fs.save()
+                    if hasattr(nouvel, "recalculer") and getattr(nouvel, "statut", "") == "brouillon":
+                        nouvel.recalculer()
+                        nouvel.save()
+                    if hasattr(nouvel, "calculer") and module.cle == "evaluations":
+                        nouvel.calculer()
+                        nouvel.save()
+                messages.success(request, f"« {nouvel} » enregistré.")
+                return redirect("fiche", cle=cle, pk=nouvel.pk)
+            except ValidationError as e:
+                _messages_erreur(request, e)
+        else:
+            messages.error(request, "Le formulaire contient des erreurs : vérifiez les champs en rouge.")
+    return render(request, "interface/formulaire.html", {
+        "module": module, "form": form, "obj": obj, "jeux": jeux,
+        "titre": f"Modifier « {obj} »" if obj else f"Nouveau — {module.model._meta.verbose_name}",
+    })
+
+
+@login_required
+@require_POST
+def action(request, cle, pk, nom):
+    module = _module(cle, request)
+    if nom not in module.actions:
+        raise Http404
+    obj = get_object_or_404(module.model, pk=pk)
+    try:
+        messages.success(request, actions_metier.executer(nom, request, obj))
+    except ValidationError as e:
+        _messages_erreur(request, e)
+    return redirect("fiche", cle=cle, pk=pk)
+
+
+@login_required
+@require_POST
+def supprimer(request, cle, pk):
+    module = _module(cle, request, "delete")
+    obj = get_object_or_404(module.model, pk=pk)
+    try:
+        nom = str(obj)
+        obj.delete()
+        messages.success(request, f"« {nom} » supprimé.")
+        return redirect("liste", cle=cle)
+    except (ProtectedError, ValidationError):
+        messages.error(request, "Suppression impossible : cet élément est utilisé ailleurs ou protégé. Archivez-le plutôt.")
+        return redirect("fiche", cle=cle, pk=pk)
+
+
+@login_required
+def recherche(request):
+    q = request.GET.get("q", "").strip()
+    resultats = []
+    if len(q) >= 2:
+        for m in MODULES:
+            if m.reference or m.filtre_defaut or not m.recherche or not request.user.has_perm(m.perm("view")):
+                continue
+            cond = Q()
+            for champ in m.recherche:
+                cond |= Q(**{f"{champ}__icontains": q})
+            objets = list(m.model.objects.filter(cond)[:5])
+            if objets:
+                resultats.append({"module": m, "objets": objets})
+    return render(request, "interface/recherche.html", {"q": q, "resultats": resultats, "titre": "Recherche"})
+
+
+@login_required
+def assistant(request):
+    choix = request.GET.get("q")
+    reponse = None
+    for code, question, icone, fn in QUESTIONS:
+        if code == choix:
+            titre, lignes, source, lien = fn()
+            reponse = {"question": question, "titre": titre, "lignes": lignes, "source": source, "lien": lien}
+    return render(request, "interface/assistant.html", {"questions": QUESTIONS, "reponse": reponse, "choix": choix,
+                                                        "titre": "Assistant intelligent"})
+
+
+@login_required
+def notifications(request):
+    if request.method == "POST":
+        request.user.notifications.filter(lue=False).update(lue=True)
+        messages.success(request, "Toutes les notifications sont marquées comme lues.")
+        return redirect("notifications")
+    notes = request.user.notifications.all()[:100]
+    return render(request, "interface/notifications.html", {"notes": notes, "titre": "Notifications"})
+
+
+@login_required
+def ouvrir_notification(request, pk):
+    n = get_object_or_404(Notification, pk=pk, destinataire=request.user)
+    n.marquer_lue()
+    return redirect(n.lien or "notifications")
+
+
+# --- Utilisateurs et rôles ----------------------------------------------------
+class UtilisateurForm(forms.Form):
+    username = forms.CharField(label="Nom d'utilisateur", max_length=150, help_text="Un seul mot, sans espace.")
+    first_name = forms.CharField(label="Prénom", max_length=150, required=False)
+    last_name = forms.CharField(label="Nom", max_length=150, required=False)
+    roles = forms.ModelMultipleChoiceField(label="Rôles", queryset=Group.objects.order_by("name"),
+                                           widget=forms.CheckboxSelectMultiple, required=False)
+    is_active = forms.BooleanField(label="Compte actif", required=False, initial=True)
+    password = forms.CharField(label="Mot de passe provisoire", required=False, widget=forms.PasswordInput,
+                               help_text="L'utilisateur le changera et choisira sa question secrète à sa première connexion.")
+
+    def __init__(self, *args, utilisateur=None, **kwargs):
+        self.utilisateur = utilisateur
+        super().__init__(*args, **kwargs)
+        if utilisateur is None:
+            self.fields["password"].required = True
+
+    def clean_username(self):
+        u = self.cleaned_data["username"].strip()
+        if " " in u:
+            raise forms.ValidationError("Pas d'espace dans le nom d'utilisateur.")
+        if User.objects.filter(username__iexact=u).exclude(pk=getattr(self.utilisateur, "pk", None)).exists():
+            raise forms.ValidationError("Ce nom d'utilisateur existe déjà.")
+        return u
+
+    def clean_password(self):
+        p = self.cleaned_data.get("password")
+        if p:
+            validate_password(p, self.utilisateur)
+        return p
+
+
+def _admin_utilisateurs(request):
+    if not request.user.has_perm("auth.change_user"):
+        raise PermissionDenied
+
+
+@login_required
+def utilisateurs(request):
+    _admin_utilisateurs(request)
+    users = User.objects.prefetch_related("groups").order_by("-is_active", "username")
+    return render(request, "interface/utilisateurs.html", {"users": users, "titre": "Utilisateurs et rôles"})
+
+
+@login_required
+def utilisateur_editer(request, pk=None):
+    _admin_utilisateurs(request)
+    u = get_object_or_404(User, pk=pk) if pk else None
+    initial = {"username": u.username, "first_name": u.first_name, "last_name": u.last_name,
+               "roles": u.groups.all(), "is_active": u.is_active} if u else None
+    form = UtilisateurForm(request.POST or None, initial=initial, utilisateur=u)
+    styliser(form)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        if u and u == request.user and not d["is_active"]:
+            messages.error(request, "Vous ne pouvez pas désactiver votre propre compte.")
+        else:
+            with transaction.atomic():
+                cible = u or User(username=d["username"])
+                cible.username, cible.first_name, cible.last_name = d["username"], d["first_name"], d["last_name"]
+                cible.is_active = d["is_active"]
+                cible.is_staff = bool(d["roles"]) or cible.is_superuser
+                if d["password"]:
+                    cible.set_password(d["password"])
+                cible.save()
+                cible.groups.set(d["roles"])
+                JournalActivite.ecrire("permission" if u else "creation", cible, request.user, module="utilisateurs",
+                                       reference=cible.username, nouvelle={"roles": [g.name for g in d["roles"]], "actif": cible.is_active})
+            messages.success(request, f"Compte « {cible.username} » enregistré.")
+            return redirect("utilisateurs")
+    return render(request, "interface/utilisateur_form.html", {"form": form, "u": u,
+                                                               "titre": f"Modifier {u.username}" if u else "Nouvel utilisateur"})
+
+
+# --- Paramètres ---------------------------------------------------------------
+class EntrepriseForm(forms.ModelForm):
+    class Meta:
+        model = Entreprise
+        fields = ["nom", "sigle", "logo", "adresse", "telephone", "email", "nif", "stat", "rcs"]
+
+
+@login_required
+def parametres(request):
+    if not request.user.has_perm("core.change_entreprise"):
+        raise PermissionDenied
+    ent = Entreprise.actuelle()
+    form = styliser(EntrepriseForm(request.POST or None, request.FILES or None, instance=ent))
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Coordonnées de l'entreprise enregistrées.")
+        return redirect("parametres")
+    refs = [m for m in MODULES if m.reference and request.user.has_perm(m.perm("view"))]
+    return render(request, "interface/parametres.html", {"form": form, "refs": refs, "titre": "Paramètres"})

@@ -1,0 +1,9 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Recherche</h1><p>{% if q %}Résultats pour « {{ q }} »{% else %}Tapez au moins 2 caractères.{% endif %}</p></div></div>
+{% if resultats %}<div class="grille g-2">{% for r in resultats %}
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="{{ r.module.icone }}"></i>{{ r.module.titre }}</h2><a class="lien-doux" href="{% url 'liste' r.module.cle %}?q={{ q|urlencode }}">Tout voir</a></div>
+  <ul class="alertes">{% for o in r.objets %}<li><a href="{% url 'fiche' r.module.cle o.pk %}"><span class="ic" style="background:var(--surface-2);color:var(--bleu)"><i data-lucide="{{ r.module.icone }}"></i></span><span><b>{{ o }}</b></span></a></li>{% endfor %}</ul></div>
+{% endfor %}</div>
+{% elif q %}<div class="carte"><div class="vide-etat"><div class="ico-v"><i data-lucide="search-x"></i></div><b>Aucun résultat</b>Vérifiez l'orthographe ou essayez un autre mot.</div></div>{% endif %}
+{% endblock %}

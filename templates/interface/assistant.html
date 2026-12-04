@@ -1,0 +1,15 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<section class="accueil" style="margin-bottom:20px">
+  <h1><i data-lucide="sparkles" style="width:24px;height:24px;vertical-align:-3px"></i> Assistant intelligent</h1>
+  <div class="date">Réponses calculées instantanément à partir de vos données réelles. Aucune information n'est inventée ni envoyée à l'extérieur.</div>
+</section>
+<div class="questions" style="margin-bottom:20px">{% for code, question, icone, fn in questions %}
+  <a class="question{% if code == choix %} choisie{% endif %}" href="?q={{ code }}"><span class="ic"><i data-lucide="{{ icone }}"></i></span>{{ question }}</a>
+{% endfor %}</div>
+{% if reponse %}
+<div class="carte reponse"><div class="carte-tete"><h2><i data-lucide="message-square-text"></i>{{ reponse.titre }}</h2><a class="btn btn-petit" href="{{ reponse.lien }}">Ouvrir le module<i data-lucide="arrow-right"></i></a></div>
+  <div class="carte-corps"><ul>{% for l in reponse.lignes %}<li><i data-lucide="check" style="color:var(--vert)"></i><span>{{ l }}</span></li>{% endfor %}</ul>
+  <div class="source"><i data-lucide="database"></i>Données utilisées : {{ reponse.source }}</div></div></div>
+{% endif %}
+{% endblock %}

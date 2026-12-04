@@ -3,8 +3,7 @@
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Fleet Manager Pro{% endblock %}
 {% block extrastyle %}{{ block.super }}
 <link rel="icon" href="{% static 'img/logo-mmt.png' %}">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'vendor/inter.css' %}">
 <link rel="stylesheet" href="{% static 'css/admin.css' %}">
 {% endblock %}
 {% block branding %}

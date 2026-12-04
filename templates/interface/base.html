@@ -1,0 +1,74 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ titre }} · Fleet Manager Pro</title>
+<link rel="icon" href="{% static 'img/logo-mmt.png' %}">
+<link rel="stylesheet" href="{% static 'vendor/inter.css' %}">
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+<script>try{var t=localStorage.getItem('fm-theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark';if(localStorage.getItem('fm-replie')==='1')document.addEventListener('DOMContentLoaded',function(){document.body.classList.add('replie')});}catch(e){}</script>
+{% block tete %}{% endblock %}
+</head>
+<body>
+<div class="coquille">
+  <aside class="menu" id="menu">
+    <div class="menu-tete">
+      <img src="{% static 'img/logo-mmt.png' %}" alt="MMT">
+      <div class="nom">Fleet Manager Pro<small>Madagascar Medical Technology</small></div>
+    </div>
+    <nav class="menu-defile">
+      {% for s in menu %}
+        <div class="menu-section">{{ s.titre }}</div>
+        {% for l in s.liens %}
+        <a class="lien{% if l.actif %} actif{% endif %}" href="{{ l.url }}" title="{{ l.libelle }}"><i data-lucide="{{ l.icone }}"></i><span>{{ l.libelle }}</span>{% if l.url == "/notifications/" and nb_notifs %}<em class="pastille">{{ nb_notifs }}</em>{% endif %}</a>
+        {% endfor %}
+      {% endfor %}
+    </nav>
+    <div class="menu-pied"><button type="button" class="replier" onclick="fmReplier()"><i data-lucide="panel-left-close"></i><span>Réduire le menu</span></button></div>
+  </aside>
+  <div class="voile" onclick="document.body.classList.remove('menu-ouvert')"></div>
+  <div class="principal">
+    <header class="haut">
+      <button class="icone-btn burger" type="button" onclick="document.body.classList.toggle('menu-ouvert')" aria-label="Menu"><i data-lucide="menu"></i></button>
+      <form class="recherche-g" action="/recherche/" role="search">
+        <i data-lucide="search"></i>
+        <input id="recherche-globale" name="q" value="{{ q|default:'' }}" placeholder="Rechercher un véhicule, un chauffeur, une facture…" autocomplete="off">
+        <kbd>Ctrl K</kbd>
+      </form>
+      <div class="outils">
+        <button class="icone-btn" type="button" onclick="fmTheme()" title="Mode clair / sombre"><i data-lucide="moon-star"></i></button>
+        <a class="icone-btn" href="/notifications/" title="Notifications"><i data-lucide="bell"></i>{% if nb_notifs %}<span class="point">{{ nb_notifs }}</span>{% endif %}</a>
+        <div class="profil">
+          <button type="button" onclick="this.nextElementSibling.classList.toggle('ouvert')">
+            <span class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
+            <span class="qui">{{ user.get_full_name|default:user.username }}<small>{% for g in user.groups.all %}{{ g.name }}{% if not forloop.last %}, {% endif %}{% empty %}{% if user.is_superuser %}Administrateur{% endif %}{% endfor %}</small></span>
+            <i data-lucide="chevron-down"></i>
+          </button>
+          <div class="deroulant">
+            <a href="{% url 'question_secrete' %}"><i data-lucide="key-round"></i>Question secrète</a>
+            <a href="{% url 'admin:password_change' %}"><i data-lucide="lock"></i>Changer mon mot de passe</a>
+            {% if user.is_superuser %}<a href="/admin/"><i data-lucide="database"></i>Administration avancée</a>{% endif %}
+            <hr>
+            <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button type="submit"><i data-lucide="log-out"></i>Se déconnecter</button></form>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="contenu">{% block contenu %}{% endblock %}</main>
+  </div>
+</div>
+<div class="toasts">{% for m in messages %}<div class="toast {{ m.tags }}"><i data-lucide="{% if m.tags == 'success' %}circle-check{% elif m.tags == 'error' %}circle-alert{% else %}info{% endif %}"></i><div>{{ m }}</div><button onclick="this.parentElement.remove()" aria-label="Fermer">✕</button></div>{% endfor %}</div>
+<script src="{% static 'vendor/lucide.min.js' %}"></script>
+<script>
+function fmTheme(){var d=document.documentElement,n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('fm-theme',n)}catch(e){}document.dispatchEvent(new Event('fm-theme'));}
+function fmReplier(){document.body.classList.toggle('replie');try{localStorage.setItem('fm-replie',document.body.classList.contains('replie')?'1':'0')}catch(e){}}
+document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();document.getElementById('recherche-globale').focus();}if(e.key==='Escape'){document.querySelectorAll('.deroulant.ouvert').forEach(function(d){d.classList.remove('ouvert')});document.body.classList.remove('menu-ouvert');}});
+document.addEventListener('click',function(e){if(!e.target.closest('.profil'))document.querySelectorAll('.deroulant.ouvert').forEach(function(d){d.classList.remove('ouvert')});var tr=e.target.closest('tr[data-href]');if(tr&&!e.target.closest('a,button,input'))location.href=tr.dataset.href;});
+document.querySelectorAll('form[data-confirmer]').forEach(function(f){f.addEventListener('submit',function(e){if(!confirm(f.dataset.confirmer))e.preventDefault();});});
+document.querySelectorAll('form.anti-double').forEach(function(f){f.addEventListener('submit',function(){f.querySelectorAll('button[type=submit]').forEach(function(b){setTimeout(function(){b.disabled=true},0)})})});
+setTimeout(function(){document.querySelectorAll('.toast.success').forEach(function(t){t.style.transition='opacity .4s';t.style.opacity='0';setTimeout(function(){t.remove()},400)})},5000);
+if(window.lucide)lucide.createIcons();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

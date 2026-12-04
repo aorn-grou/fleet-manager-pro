@@ -1,0 +1,21 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.tableau_de_bord, name="tableau_de_bord"),
+    path("recherche/", views.recherche, name="recherche"),
+    path("assistant/", views.assistant, name="assistant"),
+    path("notifications/", views.notifications, name="notifications"),
+    path("notifications/<int:pk>/", views.ouvrir_notification, name="ouvrir_notification"),
+    path("utilisateurs/", views.utilisateurs, name="utilisateurs"),
+    path("utilisateurs/nouveau/", views.utilisateur_editer, name="utilisateur_nouveau"),
+    path("utilisateurs/<int:pk>/", views.utilisateur_editer, name="utilisateur_editer"),
+    path("parametres/", views.parametres, name="parametres"),
+    path("m/<slug:cle>/", views.liste, name="liste"),
+    path("m/<slug:cle>/nouveau/", views.editer, name="nouveau"),
+    path("m/<slug:cle>/<int:pk>/", views.fiche, name="fiche"),
+    path("m/<slug:cle>/<int:pk>/modifier/", views.editer, name="modifier"),
+    path("m/<slug:cle>/<int:pk>/supprimer/", views.supprimer, name="supprimer"),
+    path("m/<slug:cle>/<int:pk>/action/<slug:nom>/", views.action, name="action"),
+]

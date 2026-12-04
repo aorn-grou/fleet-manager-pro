@@ -1,0 +1,79 @@
+"""Tests de la nouvelle interface : toutes les pages s'ouvrent, actions métier, droits."""
+from datetime import timedelta
+from decimal import Decimal
+
+from django.contrib.auth.models import Group, User
+from django.core.management import call_command
+from django.test import TestCase
+from django.utils import timezone
+
+from core.models import QuestionSecrete
+from deplacements.models import DemandeDeplacement, Reservation
+from parc.models import CategoriePermis, CategorieVehicule, TypeCarburant, Vehicule
+
+from .registre import MODULES
+
+
+def avec_question(u):
+    q = QuestionSecrete(utilisateur=u, question="Q ?")
+    q.definir_reponse("rep")
+    q.save()
+    return u
+
+
+class Interface(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("init_fleet", verbosity=0)
+        cls.admin = avec_question(User.objects.create_superuser("admin", password="Parc-Auto-2026!"))
+        cls.cat = CategorieVehicule.objects.create(nom="4x4", tarif_km=5000, permis_requis=CategoriePermis.objects.get(code="B"))
+        cls.v = Vehicule.objects.create(code="V1", marque="Toyota", modele="Hilux", categorie=cls.cat, immatriculation="1234 TBA",
+                                        type_carburant=TypeCarburant.objects.get(nom="Gasoil"), capacite_reservoir=80)
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+
+    def test_toutes_les_pages_s_ouvrent(self):
+        for url in ["/", "/assistant/", "/notifications/", "/utilisateurs/", "/utilisateurs/nouveau/", "/parametres/",
+                    "/recherche/?q=toy"]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        for code in ["vehicules", "chauffeurs", "conso", "depenses", "cartes", "entretiens", "assurances", "factures", "couts"]:
+            self.assertEqual(self.client.get(f"/assistant/?q={code}").status_code, 200)
+        for m in MODULES:
+            self.assertEqual(self.client.get(f"/m/{m.cle}/").status_code, 200, m.cle)
+            if not m.lecture_seule:
+                self.assertEqual(self.client.get(f"/m/{m.cle}/nouveau/").status_code, 200, m.cle)
+        self.assertEqual(self.client.get(f"/m/vehicules/{self.v.pk}/").status_code, 200)
+        self.assertContains(self.client.get("/m/vehicules/?q=1234"), "1234 TBA")
+
+    def test_creation_par_formulaire(self):
+        r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})
+        self.assertEqual(r.status_code, 302)
+        self.assertContains(self.client.get("/m/clients/"), "Direction technique")
+
+    def test_approbation_cree_reservation(self):
+        t = timezone.now() + timedelta(days=1)
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=6),
+                                              lieu_depart="Tana", destination="Antsirabe", motif="Mission",
+                                              vehicule_demande=self.v, distance_estimee=Decimal(170), statut="en_attente")
+        self.client.post(f"/m/demandes/{d.pk}/action/approuver_demande/")
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "reservee")
+        self.assertTrue(Reservation.objects.filter(demande=d, vehicule=self.v).exists())
+
+    def test_creation_utilisateur_avec_role(self):
+        r = self.client.post("/utilisateurs/nouveau/", {"username": "rabe", "roles": [Group.objects.get(name="Chauffeur").pk],
+                                                        "is_active": "on", "password": "Chauffeur-2026!"})
+        self.assertEqual(r.status_code, 302)
+        u = User.objects.get(username="rabe")
+        self.assertTrue(u.is_staff and u.groups.filter(name="Chauffeur").exists())
+
+    def test_droits_respectes(self):
+        u = avec_question(User.objects.create_user("demandeur", password="Parc-Auto-2026!"))
+        u.groups.add(Group.objects.get(name="Demandeur"))
+        self.client.force_login(u)
+        self.assertEqual(self.client.get("/m/factures/").status_code, 403)
+        self.assertEqual(self.client.get("/utilisateurs/").status_code, 403)
+        self.assertEqual(self.client.get("/m/demandes/").status_code, 200)
+        menu = self.client.get("/").content.decode()
+        self.assertNotIn("Facturation", menu)

@@ -1,0 +1,21 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' module.cle %}">{{ module.titre }}</a><i data-lucide="chevron-right" style="width:14px"></i><span>{% if obj %}{{ obj }}{% else %}Nouveau{% endif %}</span></div>
+<div class="entete"><div><h1>{{ titre }}</h1><p>Les champs marqués <span style="color:var(--rouge)">*</span> sont obligatoires. Les calculs (montants, distances, notes) sont faits automatiquement.</p></div></div>
+<form method="post" enctype="multipart/form-data" class="carte anti-double" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="carte-corps"><div class="encart attention"><i data-lucide="circle-alert"></i><div>{{ form.non_field_errors|join:" " }}</div></div></div>{% endif %}
+  <div class="carte-corps"><div class="form-grille">{% for f in form %}{% include "interface/_champ.html" %}{% endfor %}</div></div>
+  {% for titre_l, fs in jeux %}
+  <div class="carte-tete" style="border-top:1px solid var(--bord)"><h2><i data-lucide="list-plus"></i>{{ titre_l }}</h2></div>
+  <div class="table-zone" style="padding:6px 10px">{{ fs.management_form }}
+    {% if fs.non_form_errors %}<div class="encart attention">{{ fs.non_form_errors|join:" " }}</div>{% endif %}
+    <table class="tab lignes-tab"><thead><tr>{% for f in fs.empty_form.visible_fields %}<th>{% if f.name == "DELETE" %}Suppr.{% else %}{{ f.label }}{% endif %}</th>{% endfor %}</tr></thead>
+      <tbody>{% for lf in fs.forms %}<tr style="cursor:default">{% for h in lf.hidden_fields %}{{ h }}{% endfor %}{% for f in lf.visible_fields %}<td>{{ f }}{% for e in f.errors %}<div class="err" style="color:var(--rouge);font-size:12px">{{ e }}</div>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+  </div>
+  {% endfor %}
+  <div class="actions-form">
+    <a class="btn" href="{% if obj %}{% url 'fiche' module.cle obj.pk %}{% else %}{% url 'liste' module.cle %}{% endif %}">Annuler</a>
+    <button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer</button>
+  </div>
+</form>
+{% endblock %}

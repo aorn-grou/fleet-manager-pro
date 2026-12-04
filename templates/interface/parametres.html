@@ -1,0 +1,13 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Paramètres</h1><p>Entreprise et listes de référence utilisées partout dans le logiciel</p></div></div>
+<div class="grille g-12">
+  <div class="carte" style="align-self:start"><div class="carte-tete"><h2><i data-lucide="sliders-horizontal"></i>Listes de référence</h2></div>
+    <ul class="alertes">{% for m in refs %}<li><a href="{% url 'liste' m.cle %}"><span class="ic" style="background:var(--surface-2);color:var(--bleu)"><i data-lucide="{{ m.icone }}"></i></span><span><b>{{ m.titre }}</b></span><i data-lucide="chevron-right" style="margin-left:auto;color:var(--doux)"></i></a></li>{% endfor %}</ul></div>
+  <form method="post" enctype="multipart/form-data" class="carte anti-double" style="align-self:start" novalidate>{% csrf_token %}
+    <div class="carte-tete"><h2><i data-lucide="building-2"></i>Entreprise (en-tête des factures)</h2></div>
+    <div class="carte-corps"><div class="form-grille">{% for f in form %}{% include "interface/_champ.html" %}{% endfor %}</div></div>
+    <div class="actions-form"><button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer</button></div>
+  </form>
+</div>
+{% endblock %}

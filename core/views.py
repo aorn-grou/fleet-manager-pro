@@ -47,7 +47,7 @@ def installation(request):
                                    motif="Premier administrateur créé en ligne")
         login(request, user, backend=BACKEND)
         messages.success(request, f"Bienvenue {user.get_short_name() or user.username} ! Votre compte administrateur est prêt.")
-        return redirect("/admin/")
+        return redirect("/")
     return render(request, "acces/installation.html", {"form": form})
 
 
@@ -57,9 +57,9 @@ def installation(request):
 def connexion(request):
     if not administrateur_existe():
         return redirect("installation")
-    suivant = request.POST.get("next") or request.GET.get("next") or "/admin/"
+    suivant = request.POST.get("next") or request.GET.get("next") or "/"
     if not url_has_allowed_host_and_scheme(suivant, {request.get_host()}, require_https=request.is_secure()):
-        suivant = "/admin/"
+        suivant = "/"
     if request.user.is_authenticated and request.user.is_staff:
         return redirect(suivant)
     erreur, username = "", ""
@@ -149,5 +149,5 @@ def question_secrete(request):
         JournalActivite.ecrire("modification", request.user, request.user, module="authentification",
                                reference=request.user.username, motif="Question secrète définie")
         messages.success(request, "Question secrète enregistrée.")
-        return redirect("/admin/")
+        return redirect("/")
     return render(request, "acces/question_secrete.html", {"form": form, "actuelle": actuelle})

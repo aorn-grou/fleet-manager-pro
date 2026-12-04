@@ -1,0 +1,142 @@
+"""Boutons métier des fiches (validation humaine, circuits d'approbation)."""
+from dataclasses import dataclass
+from typing import Callable
+
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from core.models import JournalActivite
+
+
+@dataclass
+class Action:
+    nom: str
+    libelle: str
+    icone: str
+    style: str           # primaire, succes, danger, neutre
+    perm: str            # permission Django requise
+    visible: Callable    # obj -> bool
+    executer: Callable   # (request, obj) -> message
+    motif: bool = False  # demande un motif (texte) avant d'exécuter
+    confirmation: str = ""
+
+
+def _statut(obj, nouveau, user, motif=""):
+    ancien = obj.statut
+    obj.statut = nouveau
+    obj.save()
+    action = {"refusee": "refus", "annulee": "annulation"}.get(nouveau, "validation")
+    JournalActivite.ecrire(action, obj, user, ancienne={"statut": ancien}, nouvelle={"statut": nouveau}, motif=motif)
+
+
+# --- Demandes de déplacement -------------------------------------------------
+def soumettre_demande(request, d):
+    d.full_clean()
+    _statut(d, "en_attente", request.user)
+    return "Demande envoyée pour validation."
+
+
+def approuver_demande(request, d):
+    from deplacements.models import Reservation
+
+    with transaction.atomic():
+        if d.vehicule_demande_id:
+            r = Reservation(demande=d, vehicule=d.vehicule_demande, chauffeur=d.chauffeur,
+                            debut=d.depart_prevu, fin=d.retour_prevu, cree_par=request.user)
+            r.full_clean()
+            r.save()
+            _statut(d, "reservee", request.user)
+            return "Demande approuvée : véhicule réservé et planning mis à jour."
+        _statut(d, "approuvee", request.user)
+    return "Demande approuvée. Choisissez un véhicule pour la réserver."
+
+
+def refuser_demande(request, d):
+    d.motif_refus = request.POST.get("motif", "")
+    _statut(d, "refusee", request.user, d.motif_refus)
+    return "Demande refusée."
+
+
+# --- Carburant ---------------------------------------------------------------
+def valider_ravitaillement(request, r, force=False):
+    from carburant.services import valider_ravitaillement as valider
+
+    if force:
+        r.anomalies_verifiees = True
+        r.save(update_fields=["anomalies_verifiees"])
+    valider(r, request.user)
+    return "Ravitaillement validé : carte débitée et kilométrage mis à jour."
+
+
+def soumettre_recharge(request, d):
+    _statut(d, "en_attente", request.user)
+    return "Demande de rechargement envoyée pour approbation."
+
+
+def approuver_recharge(request, d):
+    if d.montant_valide is None:
+        d.montant_valide = d.montant_propose
+    d.responsable = request.user
+    _statut(d, "approuvee", request.user)
+    return "Rechargement approuvé. Confirmez-le quand la recharge réelle est faite."
+
+
+def refuser_recharge(request, d):
+    _statut(d, "refusee", request.user, request.POST.get("motif", ""))
+    return "Demande de rechargement refusée."
+
+
+def confirmer_recharge(request, d):
+    from carburant.services import confirmer_recharge as confirmer
+
+    confirmer(d, request.user)
+    return "Recharge confirmée : le solde de la carte est à jour."
+
+
+# --- Évaluations et factures --------------------------------------------------
+def valider_evaluation(request, e):
+    e.valider(request.user)
+    return f"Évaluation validée : {e.note_finale}/100 — {e.appreciation}."
+
+
+def valider_facture(request, f):
+    f.valider(request.user)
+    return f"Facture validée sous le numéro {f.numero}."
+
+
+A = Action
+ACTIONS = {a.nom: a for a in [
+    A("soumettre_demande", "Envoyer pour validation", "send", "primaire", "deplacements.change_demandedeplacement",
+      lambda o: o.statut == "brouillon", soumettre_demande),
+    A("approuver_demande", "Approuver", "check", "succes", "deplacements.change_demandedeplacement",
+      lambda o: o.statut == "en_attente", approuver_demande, confirmation="Approuver cette demande ?"),
+    A("refuser_demande", "Refuser", "x", "danger", "deplacements.change_demandedeplacement",
+      lambda o: o.statut in ("brouillon", "en_attente"), refuser_demande, motif=True),
+    A("valider_ravitaillement", "Valider", "check", "succes", "carburant.change_ravitaillement",
+      lambda o: o.statut == "brouillon", valider_ravitaillement),
+    A("valider_ravitaillement_force", "J'ai vérifié les anomalies : valider", "shield-check", "neutre",
+      "carburant.change_ravitaillement", lambda o: o.statut == "brouillon" and bool(o.anomalies),
+      lambda req, o: valider_ravitaillement(req, o, force=True), confirmation="Confirmer que les anomalies ont été vérifiées ?"),
+    A("soumettre_recharge", "Envoyer pour approbation", "send", "primaire", "carburant.change_demanderechargement",
+      lambda o: o.statut == "brouillon", soumettre_recharge),
+    A("approuver_recharge", "Approuver", "check", "succes", "carburant.change_demanderechargement",
+      lambda o: o.statut in ("brouillon", "en_attente"), approuver_recharge),
+    A("refuser_recharge", "Refuser", "x", "danger", "carburant.change_demanderechargement",
+      lambda o: o.statut in ("brouillon", "en_attente"), refuser_recharge, motif=True),
+    A("confirmer_recharge", "Confirmer la recharge réelle", "battery-full", "succes", "carburant.change_demanderechargement",
+      lambda o: o.statut == "approuvee", confirmer_recharge, confirmation="La recharge a-t-elle réellement été faite ?"),
+    A("valider_evaluation", "Valider l'évaluation", "badge-check", "succes", "evaluations.valider_evaluation",
+      lambda o: o.statut == "brouillon", valider_evaluation, confirmation="Une évaluation validée ne se modifie plus. Continuer ?"),
+    A("valider_facture", "Valider et numéroter", "stamp", "succes", "finances.valider_facture",
+      lambda o: o.statut == "brouillon", valider_facture, confirmation="Une facture validée ne se modifie plus. Continuer ?"),
+]}
+
+
+def executer(nom, request, obj):
+    action = ACTIONS[nom]
+    if not request.user.has_perm(action.perm):
+        raise ValidationError("Vous n'avez pas le droit d'effectuer cette action.")
+    if not action.visible(obj):
+        raise ValidationError("Cette action n'est plus possible pour cet élément.")
+    with transaction.atomic():
+        return action.executer(request, obj)

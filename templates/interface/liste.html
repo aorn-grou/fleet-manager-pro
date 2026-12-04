@@ -1,0 +1,34 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete">
+  <div><h1>{{ module.titre }}</h1><p>{% if module.sous_titre %}{{ module.sous_titre }} · {% endif %}{{ total }} élément{{ total|pluralize }}</p></div>
+  {% if peut_ajouter %}<a class="btn btn-primaire" href="{% url 'nouveau' module.cle %}"><i data-lucide="plus"></i>Ajouter</a>{% endif %}
+</div>
+<div class="carte">
+  <form class="barre-filtres" method="get">
+    <div class="champ-recherche"><i data-lucide="search"></i><input class="inp" name="q" value="{{ q }}" placeholder="Rechercher…"></div>
+    {% for f in filtres %}
+    <select class="inp sel" name="{{ f.nom }}" onchange="this.form.submit()">
+      <option value="">{{ f.libelle }} : tous</option>
+      {% for k, v in f.choix %}<option value="{{ k }}"{% if k == f.val %} selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+    {% endfor %}
+    <button class="btn" type="submit"><i data-lucide="filter"></i>Filtrer</button>
+    {% if params %}<a class="btn" href="?">Effacer</a>{% endif %}
+  </form>
+  {% if lignes %}
+  <div class="table-zone"><table class="tab">
+    <thead><tr>{% for e in entetes %}<th>{{ e }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>{% for l in lignes %}<tr data-href="{% url 'fiche' module.cle l.pk %}">{% for c in l.cellules %}<td>{{ c }}</td>{% endfor %}<td style="text-align:right;color:var(--doux)"><i data-lucide="chevron-right"></i></td></tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="pied-tab"><span>Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+    <div class="pages">{% if page.has_previous %}<a class="btn btn-petit" href="?{{ params }}&page={{ page.previous_page_number }}"><i data-lucide="chevron-left"></i>Précédent</a>{% endif %}
+    {% if page.has_next %}<a class="btn btn-petit" href="?{{ params }}&page={{ page.next_page_number }}">Suivant<i data-lucide="chevron-right"></i></a>{% endif %}</div></div>
+  {% else %}
+  <div class="vide-etat"><div class="ico-v"><i data-lucide="{{ module.icone }}"></i></div>
+    <b>{% if q or params %}Aucun résultat{% else %}Rien pour l'instant{% endif %}</b>
+    {% if q or params %}Essayez d'autres critères de recherche.{% elif peut_ajouter %}Commencez par ajouter le premier élément.<div style="margin-top:14px"><a class="btn btn-primaire" href="{% url 'nouveau' module.cle %}"><i data-lucide="plus"></i>Ajouter</a></div>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

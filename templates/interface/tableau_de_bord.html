@@ -1,0 +1,88 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<section class="accueil">
+  <h1>Bonjour {{ user.first_name|default:user.username }} 👋</h1>
+  <div class="date">Situation du parc au {% now "l j F Y" %} · {% now "H:i" %}</div>
+  <div class="resume"><div class="ia"><i data-lucide="sparkles"></i></div><div><b>Résumé intelligent</b>
+    <p>{% if d.resume %}{{ d.resume|join:" " }}{% else %}Aucune donnée enregistrée pour l'instant. Suivez les étapes de démarrage ci-dessous pour configurer votre parc : les chiffres et les graphiques apparaîtront automatiquement.{% endif %}</p></div></div>
+  <div class="rapides">
+    {% if perms.deplacements.add_demandedeplacement %}<a href="/m/demandes/nouveau/"><i data-lucide="plus"></i>Demande de déplacement</a>{% endif %}
+    {% if perms.carburant.add_ravitaillement %}<a href="/m/ravitaillements/nouveau/"><i data-lucide="fuel"></i>Ravitaillement</a>{% endif %}
+    {% if perms.parc.add_vehicule %}<a href="/m/vehicules/nouveau/"><i data-lucide="car"></i>Véhicule</a>{% endif %}
+    {% if perms.parc.add_chauffeur %}<a href="/m/chauffeurs/nouveau/"><i data-lucide="user-plus"></i>Chauffeur</a>{% endif %}
+    <a href="/assistant/"><i data-lucide="sparkles"></i>Poser une question</a>
+  </div>
+</section>
+
+<div class="grille g-4" style="margin-bottom:18px">
+  {% for k in d.kpi %}
+  <a class="carte kpi c-{{ k.c }}" href="{{ k.u }}">
+    <div class="haut-kpi"><span class="t">{{ k.t }}</span><span class="ico"><i data-lucide="{{ k.i }}"></i></span></div>
+    <div class="v">{{ k.v }}</div>
+    <div class="d">{% if k.tendance is not None %}<span class="tend {% if k.tendance >= 0 %}hausse{% else %}baisse{% endif %}">{% if k.tendance >= 0 %}▲{% else %}▼{% endif %} {{ k.tendance }} %</span>{% endif %}{{ k.d }}</div>
+  </a>
+  {% endfor %}
+</div>
+
+{% if d.demarrage_fait < 6 %}
+<div class="grille g-12" style="margin-bottom:18px">
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="rocket"></i>Démarrage</h2><span class="badge badge-bleu">{{ d.demarrage_fait }}/6</span></div>
+    <div class="carte-corps"><div class="progression"><div style="width:{% widthratio d.demarrage_fait 6 100 %}%"></div></div>
+      <ul class="etapes">{% for t, u, fait in d.demarrage %}<li class="{% if fait %}fait{% endif %}"><a href="{{ u }}"><span class="rond">{% if fait %}<i data-lucide="check" style="width:14px;height:14px"></i>{% endif %}</span><span>{{ t }}</span><i data-lucide="chevron-right" style="margin-left:auto;color:var(--doux)"></i></a></li>{% endfor %}</ul>
+    </div></div>
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="bar-chart-3"></i>Dépenses des 6 derniers mois</h2></div><div class="carte-corps"><div class="graph"><canvas id="g-depenses"></canvas></div></div></div>
+</div>
+{% else %}
+<div class="grille g-21" style="margin-bottom:18px">
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="bar-chart-3"></i>Dépenses des 6 derniers mois</h2><a class="lien-doux" href="/m/depenses/">Détails</a></div><div class="carte-corps"><div class="graph"><canvas id="g-depenses"></canvas></div></div></div>
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="pie-chart"></i>Véhicules par statut</h2></div><div class="carte-corps"><div class="graph"><canvas id="g-statuts"></canvas></div></div></div>
+</div>
+{% endif %}
+
+<div class="grille g-3" style="margin-bottom:18px">
+  <div class="carte" style="grid-column:span 1"><div class="carte-tete"><h2><i data-lucide="bell-ring"></i>Alertes</h2>{% if d.alertes %}<span class="badge badge-rouge">{{ d.alertes|length }}</span>{% endif %}</div>
+    {% if d.alertes %}<ul class="alertes">{% for n, ic, t, s, u in d.alertes %}<li class="{{ n }}"><a href="{{ u }}"><span class="ic"><i data-lucide="{{ ic }}"></i></span><span><b>{{ t }}</b><small>{{ s }}</small></span></a></li>{% endfor %}</ul>
+    {% else %}<div class="vide-etat"><div class="ico-v"><i data-lucide="shield-check"></i></div><b>Tout est en ordre</b>Aucune échéance ni anomalie à signaler.</div>{% endif %}
+  </div>
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="fuel"></i>Consommation (30 jours)</h2></div><div class="carte-corps">
+    {% if d.conso.labels %}<div class="graph-petit"><canvas id="g-conso"></canvas></div>{% else %}<div class="vide-etat"><div class="ico-v"><i data-lucide="fuel"></i></div><b>Pas encore de ravitaillement</b>Les litres par véhicule s'afficheront ici.</div>{% endif %}</div></div>
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="activity"></i>Activité récente</h2><a class="lien-doux" href="/m/journal/">Tout voir</a></div>
+    {% if d.activite %}<ul class="fil-activite">{% for a in d.activite %}<li><span class="pt"></span><div class="txt">{{ a.get_action_display }} · {{ a.reference|truncatechars:42 }}<small>{{ a.utilisateur.username|default:"Système" }} · {{ a.date|date:"d/m H:i" }}</small></div></li>{% endfor %}</ul>
+    {% else %}<div class="vide-etat"><div class="ico-v"><i data-lucide="activity"></i></div><b>Aucune activité</b>Les opérations apparaîtront ici.</div>{% endif %}
+  </div>
+</div>
+{% if d.soldes.labels %}
+<div class="carte"><div class="carte-tete"><h2><i data-lucide="credit-card"></i>Soldes des cartes carburant</h2><a class="lien-doux" href="/m/cartes/">Gérer les cartes</a></div><div class="carte-corps"><div class="graph-petit"><canvas id="g-soldes"></canvas></div></div></div>
+{% endif %}
+{{ d.depenses|json_script:"data-depenses" }}{{ d.statuts|json_script:"data-statuts" }}{{ d.conso|json_script:"data-conso" }}{{ d.soldes|json_script:"data-soldes" }}
+{% endblock %}
+{% block scripts %}
+{% load static %}<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
+<script>
+(function(){
+ if(!window.Chart)return;
+ var J=function(id){return JSON.parse(document.getElementById(id).textContent)};
+ var graphs=[];
+ function couleurs(){var s=getComputedStyle(document.documentElement);return {txt:s.getPropertyValue('--doux').trim(),grille:s.getPropertyValue('--bord').trim()}}
+ function ar(v){return new Intl.NumberFormat('fr-FR').format(Math.round(v))+' Ar'}
+ function dessiner(){
+  graphs.forEach(function(g){g.destroy()});graphs=[];var c=couleurs();
+  Chart.defaults.font.family='Inter, system-ui, sans-serif';Chart.defaults.color=c.txt;
+  var axes={x:{grid:{display:false},border:{display:false}},y:{grid:{color:c.grille},border:{display:false},ticks:{callback:function(v){return new Intl.NumberFormat('fr-FR',{notation:'compact'}).format(v)}}}};
+  var d=J('data-depenses'),el=document.getElementById('g-depenses');
+  if(el)graphs.push(new Chart(el,{type:'bar',data:{labels:d.labels,datasets:[
+    {label:'Carburant',data:d.carburant,backgroundColor:'#2563EB',borderRadius:6,maxBarThickness:28},
+    {label:'Entretien et réparations',data:d.entretien,backgroundColor:'#06B6D4',borderRadius:6,maxBarThickness:28},
+    {label:'Autres frais',data:d.autres,backgroundColor:'#A5B4FC',borderRadius:6,maxBarThickness:28}]},
+    options:{maintainAspectRatio:false,scales:{x:Object.assign({stacked:true},axes.x),y:Object.assign({stacked:true},axes.y)},plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:function(x){return x.dataset.label+' : '+ar(x.raw)}}}}}}));
+  var s=J('data-statuts');el=document.getElementById('g-statuts');
+  if(el&&s.length)graphs.push(new Chart(el,{type:'doughnut',data:{labels:s.map(function(x){return x.l}),datasets:[{data:s.map(function(x){return x.n}),backgroundColor:s.map(function(x){return x.c}),borderWidth:0,spacing:3,borderRadius:6}]},options:{maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}}}}}));
+  var k=J('data-conso');el=document.getElementById('g-conso');
+  if(el)graphs.push(new Chart(el,{type:'bar',data:{labels:k.labels,datasets:[{label:'Litres',data:k.valeurs,backgroundColor:'#10B981',borderRadius:6,maxBarThickness:22}]},options:{indexAxis:'y',maintainAspectRatio:false,scales:{x:axes.y,y:axes.x},plugins:{legend:{display:false}}}}));
+  var o=J('data-soldes');el=document.getElementById('g-soldes');
+  if(el)graphs.push(new Chart(el,{type:'bar',data:{labels:o.labels,datasets:[{label:'Solde',data:o.valeurs,backgroundColor:o.valeurs.map(function(v,i){return v<=o.seuils[i]?'#EF4444':'#06B6D4'}),borderRadius:6,maxBarThickness:34},{label:'Seuil minimal',data:o.seuils,type:'line',borderColor:'#F59E0B',borderDash:[6,4],pointRadius:0}]},options:{maintainAspectRatio:false,scales:axes,plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}},tooltip:{callbacks:{label:function(x){return x.dataset.label+' : '+ar(x.raw)}}}}}}));
+ }
+ dessiner();document.addEventListener('fm-theme',dessiner);
+})();
+</script>
+{% endblock %}

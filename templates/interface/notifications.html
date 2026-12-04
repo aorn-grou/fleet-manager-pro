@@ -1,0 +1,8 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Notifications</h1><p>Alertes et demandes qui vous concernent</p></div>
+{% if nb_notifs %}<form method="post">{% csrf_token %}<button class="btn" type="submit"><i data-lucide="check-check"></i>Tout marquer comme lu</button></form>{% endif %}</div>
+<div class="carte">{% if notes %}<ul class="alertes">{% for n in notes %}<li class="{% if n.priorite == 'urgent' or n.priorite == 'critique' %}urgent{% elif n.priorite == 'attention' %}attention{% else %}info{% endif %}">
+  <a href="{% url 'ouvrir_notification' n.pk %}" style="{% if n.lue %}opacity:.6{% endif %}"><span class="ic"><i data-lucide="bell"></i></span><span><b>{{ n.titre }}</b><small>{{ n.message }} · {{ n.cree_le|date:"d/m/Y H:i" }}</small></span>{% if not n.lue %}<span class="badge badge-bleu" style="margin-left:auto">Nouveau</span>{% endif %}</a></li>{% endfor %}</ul>
+{% else %}<div class="vide-etat"><div class="ico-v"><i data-lucide="bell-off"></i></div><b>Aucune notification</b>Vous serez prévenu ici des alertes importantes.</div>{% endif %}</div>
+{% endblock %}

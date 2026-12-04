@@ -1,0 +1,9 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'utilisateurs' %}">Utilisateurs et rôles</a><i data-lucide="chevron-right" style="width:14px"></i><span>{{ titre }}</span></div>
+<div class="entete"><div><h1>{{ titre }}</h1><p>Le rôle détermine ce que la personne peut voir et faire dans le logiciel.</p></div></div>
+<form method="post" class="carte anti-double" novalidate>{% csrf_token %}
+  <div class="carte-corps"><div class="form-grille">{% for f in form %}{% include "interface/_champ.html" with large="roles" %}{% endfor %}</div></div>
+  <div class="actions-form"><a class="btn" href="{% url 'utilisateurs' %}">Annuler</a><button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer</button></div>
+</form>
+{% endblock %}

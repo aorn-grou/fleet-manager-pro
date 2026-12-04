@@ -1,0 +1,9 @@
+<div class="champ-f{% if f.errors %} erreur{% endif %}{% if f.field.large or f.name == large %} large{% endif %}">
+  {% if f.field.widget.input_type == "checkbox" %}
+    <label class="lib">&nbsp;</label><label class="case-ligne">{{ f }} {{ f.label }}</label>
+  {% else %}
+    <label class="lib" for="{{ f.id_for_label }}">{{ f.label|capfirst }}{% if f.field.required %} <span class="req">*</span>{% endif %}</label>{{ f }}
+  {% endif %}
+  {% if f.help_text %}<div class="aide">{{ f.help_text|safe }}</div>{% endif %}
+  {% for e in f.errors %}<div class="err">{{ e }}</div>{% endfor %}
+</div>

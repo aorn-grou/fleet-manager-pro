@@ -260,11 +260,11 @@ class AccesEtSecurite(TestCase):
 
     def test_installation_en_ligne_puis_page_fermee(self):
         self.assertRedirects(self.client.get("/connexion/"), "/installation/", fetch_redirect_response=False)
-        self.assertRedirects(self.installer(), "/admin/", fetch_redirect_response=False)
+        self.assertRedirects(self.installer(), "/", fetch_redirect_response=False)
         u = User.objects.get(username="toky")
         self.assertTrue(u.is_superuser and u.groups.filter(name="Administrateur").exists())
         self.assertTrue(u.question_secrete.verifier("  ROMAZAVA "))
-        self.assertEqual(self.client.get("/admin/").status_code, 200)  # tableau de bord
+        self.assertEqual(self.client.get("/").status_code, 200)  # tableau de bord
         self.client.logout()
         self.assertRedirects(self.client.get("/installation/"), "/connexion/", fetch_redirect_response=False)
 

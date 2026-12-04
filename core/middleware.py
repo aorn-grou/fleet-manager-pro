@@ -30,15 +30,15 @@ class UtilisateurCourantMiddleware:
 class QuestionSecreteObligatoire:
     """Tout utilisateur connecté doit définir sa question secrète avant d'utiliser le logiciel."""
 
-    LIBRES = ("/securite/", "/admin/logout", "/deconnexion", "/static/", "/connexion", "/admin/login")
+    LIBRES = ("/securite/", "/admin/logout", "/deconnexion", "/static/", "/connexion", "/admin/login",
+              "/installation", "/mot-de-passe-oublie")
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         user = getattr(request, "user", None)
-        if (user is not None and user.is_authenticated and request.path.startswith("/admin")
-                and not request.path.startswith(self.LIBRES)):
+        if (user is not None and user.is_authenticated and not request.path.startswith(self.LIBRES)):
             from .models import QuestionSecrete
 
             if not QuestionSecrete.objects.filter(utilisateur=user).exists():

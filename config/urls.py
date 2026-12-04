@@ -1,6 +1,6 @@
 from django.contrib import admin
-from django.urls import path
-from django.views.generic import RedirectView
+from django.contrib.auth.views import LogoutView
+from django.urls import include, path
 
 from core import views
 
@@ -10,6 +10,7 @@ urlpatterns = [
     path("admin/login/", views.connexion),  # remplace la page de connexion standard
     path("mot-de-passe-oublie/", views.mot_de_passe_oublie, name="mot_de_passe_oublie"),
     path("securite/question/", views.question_secrete, name="question_secrete"),
+    path("deconnexion/", LogoutView.as_view(next_page="connexion"), name="deconnexion"),
     path("admin/", admin.site.urls),
-    path("", RedirectView.as_view(url="/admin/", permanent=False)),
+    path("", include("interface.urls")),
 ]

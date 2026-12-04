@@ -1,0 +1,12 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Utilisateurs et rôles</h1><p>Créez les comptes de l'équipe et attribuez leurs rôles</p></div>
+<a class="btn btn-primaire" href="{% url 'utilisateur_nouveau' %}"><i data-lucide="user-plus"></i>Nouvel utilisateur</a></div>
+<div class="carte"><div class="table-zone"><table class="tab"><thead><tr><th>Utilisateur</th><th>Nom</th><th>Rôles</th><th>Statut</th><th>Dernière connexion</th><th></th></tr></thead>
+<tbody>{% for u in users %}<tr data-href="{% url 'utilisateur_editer' u.pk %}">
+  <td><span style="display:inline-flex;align-items:center;gap:10px"><span class="avatar">{{ u.username|slice:":1"|upper }}</span>{{ u.username }}</span></td>
+  <td>{{ u.get_full_name|default:"—" }}</td>
+  <td>{% for g in u.groups.all %}<span class="badge badge-indigo" style="margin:2px">{{ g.name }}</span>{% empty %}{% if u.is_superuser %}<span class="badge badge-indigo">Administrateur</span>{% else %}<span class="vide">Aucun rôle</span>{% endif %}{% endfor %}</td>
+  <td>{% if u.is_active %}<span class="badge badge-vert">Actif</span>{% else %}<span class="badge badge-gris">Désactivé</span>{% endif %}</td>
+  <td>{{ u.last_login|date:"d/m/Y H:i"|default:"Jamais" }}</td><td style="text-align:right;color:var(--doux)"><i data-lucide="chevron-right"></i></td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

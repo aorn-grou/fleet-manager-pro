@@ -1,0 +1,38 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' module.cle %}">{{ module.titre }}</a><i data-lucide="chevron-right" style="width:14px"></i><span>{{ obj }}</span></div>
+<div class="entete">
+  <div class="fiche-tete"><span class="fiche-ico"><i data-lucide="{{ module.icone }}"></i></span>
+    <div><h1>{{ obj }}</h1><p>{% if obj.statut %}{{ obj.get_statut_display }}{% else %}{{ module.titre }}{% endif %}</p></div></div>
+  <div class="actions-metier">
+    {% for a in actions %}
+      <form method="post" action="{% url 'action' module.cle obj.pk a.nom %}" class="anti-double"{% if a.confirmation %} data-confirmer="{{ a.confirmation }}"{% endif %}>{% csrf_token %}
+        {% if a.motif %}<input class="inp" name="motif" placeholder="Motif" style="height:40px;width:180px" required>{% endif %}
+        <button class="btn btn-{{ a.style }}" type="submit"><i data-lucide="{{ a.icone }}"></i>{{ a.libelle }}</button>
+      </form>
+    {% endfor %}
+    {% if modifiable %}<a class="btn" href="{% url 'modifier' module.cle obj.pk %}"><i data-lucide="pencil"></i>Modifier</a>{% endif %}
+    {% if supprimable %}<form method="post" action="{% url 'supprimer' module.cle obj.pk %}" data-confirmer="Supprimer définitivement « {{ obj }} » ?">{% csrf_token %}<button class="btn btn-danger" type="submit" title="Supprimer"><i data-lucide="trash-2"></i></button></form>{% endif %}
+  </div>
+</div>
+{% if anomalies %}<div class="encart attention"><i data-lucide="triangle-alert"></i><div><b>Anomalies à vérifier avant validation</b><ul style="margin:6px 0 0;padding-left:18px">{% for a in anomalies %}<li>{{ a }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% if obj.calcul_explique %}<div class="encart info"><i data-lucide="sparkles"></i><div><b>Proposition automatique</b> — {{ obj.calcul_explique }}</div></div>{% endif %}
+<div class="grille g-21">
+  <div class="grille" style="align-content:start">
+    <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-text"></i>Informations</h2></div>
+      <dl class="details">{% for l, v in champs %}<div><dt>{{ l }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+    </div>
+    {% for bloc in lignes %}
+    <div class="carte"><div class="carte-tete"><h2><i data-lucide="list"></i>{{ bloc.titre }}</h2></div>
+      {% if bloc.rangs %}<div class="table-zone"><table class="tab"><thead><tr>{% for e in bloc.entetes %}<th>{{ e }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in bloc.rangs %}<tr style="cursor:default">{% for c in r %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      {% else %}<div class="vide-etat">Aucune ligne. {% if modifiable %}Cliquez sur « Modifier » pour en ajouter.{% endif %}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="carte" style="align-self:start"><div class="carte-tete"><h2><i data-lucide="history"></i>Historique</h2></div>
+    {% if historique %}<ul class="fil-activite">{% for h in historique %}<li><span class="pt"></span><div class="txt">{{ h.get_action_display }}{% if h.motif %} — {{ h.motif }}{% endif %}<small>{{ h.utilisateur.username|default:"Système" }} · {{ h.date|date:"d/m/Y H:i" }}</small></div></li>{% endfor %}</ul>
+    {% else %}<div class="vide-etat">Aucun historique.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}
