@@ -45,14 +45,13 @@ class QuestionSecreteMixin(forms.Form):
 class PremierAdministrateurForm(QuestionSecreteMixin, UserCreationForm):
     first_name = forms.CharField(label="Prénom", max_length=150, required=False)
     last_name = forms.CharField(label="Nom", max_length=150, required=False)
-    email = forms.EmailField(label="E-mail", required=False)
 
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("username", "first_name", "last_name", "email")
+        fields = ("username", "first_name", "last_name")
         help_texts = {"username": "Un seul mot, sans espace. Exemple : toky"}
 
-    field_order = ["username", "first_name", "last_name", "email", "password1", "password2", "question", "question_perso", "reponse"]
+    field_order = ["username", "first_name", "last_name", "password1", "password2", "question", "question_perso", "reponse"]
 
 
 class QuestionSecreteForm(QuestionSecreteMixin):

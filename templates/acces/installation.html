@@ -7,7 +7,6 @@
 <form method="post" novalidate>{% csrf_token %}
   {% include "acces/_champ.html" with f=form.username %}
   <div class="deux">{% include "acces/_champ.html" with f=form.first_name %}{% include "acces/_champ.html" with f=form.last_name %}</div>
-  {% include "acces/_champ.html" with f=form.email %}
   {% include "acces/_champ.html" with f=form.password1 %}
   {% include "acces/_champ.html" with f=form.password2 %}
   <div class="section">Question secrète</div>
