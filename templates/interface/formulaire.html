@@ -11,6 +11,8 @@
     {% if fs.non_form_errors %}<div class="encart attention">{{ fs.non_form_errors|join:" " }}</div>{% endif %}
     <table class="tab lignes-tab"><thead><tr>{% for f in fs.empty_form.visible_fields %}<th>{% if f.name == "DELETE" %}Suppr.{% else %}{{ f.label }}{% endif %}</th>{% endfor %}</tr></thead>
       <tbody>{% for lf in fs.forms %}<tr style="cursor:default">{% for h in lf.hidden_fields %}{{ h }}{% endfor %}{% for f in lf.visible_fields %}<td>{{ f }}{% for e in f.errors %}<div class="err" style="color:var(--rouge);font-size:12px">{{ e }}</div>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+    <template class="modele-ligne"><tr style="cursor:default">{% for h in fs.modele_vide.hidden_fields %}{{ h }}{% endfor %}{% for f in fs.modele_vide.visible_fields %}<td>{{ f }}</td>{% endfor %}</tr></template>
+    <button type="button" class="btn ajout-ligne" data-prefixe="{{ fs.prefix }}" data-titre="{{ titre_l|lower }}" style="margin:10px 0 4px"><i data-lucide="plus"></i>Ajouter une ligne</button>
   </div>
   {% endfor %}
   <div class="actions-form">
@@ -18,4 +20,35 @@
     <button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer</button>
   </div>
 </form>
+<script>
+(function(){
+  function ajouter(zone){
+    var bouton = zone.querySelector(".ajout-ligne"), p = bouton.dataset.prefixe;
+    var total = zone.querySelector("#id_" + p + "-TOTAL_FORMS"), n = parseInt(total.value, 10);
+    var html = zone.querySelector("template.modele-ligne").innerHTML.replace(/__prefix__/g, n);
+    zone.querySelector("tbody").insertAdjacentHTML("beforeend", html);
+    total.value = n + 1;
+    return zone.querySelector("tbody").lastElementChild;
+  }
+  document.querySelectorAll(".ajout-ligne").forEach(function(b){
+    b.addEventListener("click", function(){
+      var ligne = ajouter(b.closest(".table-zone"));
+      var champ = ligne.querySelector("input:not([type=hidden]):not([type=checkbox]), select");
+      if (champ) champ.focus();
+    });
+  });
+  // Les lignes de passagers suivent le « Nombre de passagers »
+  var nb = document.getElementById("id_nb_passagers");
+  var zoneP = document.querySelector('.ajout-ligne[data-titre="passagers"]');
+  if (nb && zoneP) {
+    var zone = zoneP.closest(".table-zone");
+    var synchro = function(){
+      var voulu = Math.min(parseInt(nb.value, 10) || 0, 60);
+      while (zone.querySelectorAll("tbody tr").length < voulu) ajouter(zone);
+    };
+    nb.addEventListener("input", synchro);
+    synchro();
+  }
+})();
+</script>
 {% endblock %}

@@ -165,6 +165,7 @@ def editer(request, cle, pk=None):
     for _, fs in jeux:
         for f in fs.forms:
             styliser(f)
+        fs.modele_vide = styliser(fs.empty_form)
     if request.method == "POST":
         if form.is_valid() and all(fs.is_valid() for _, fs in jeux):
             try:
