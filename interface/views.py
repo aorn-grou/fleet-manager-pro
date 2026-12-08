@@ -138,6 +138,24 @@ def fiche(request, cle, pk):
     })
 
 
+def _resume_erreurs(form, jeux=()):
+    """Phrase claire qui dit quel champ pose problème et pourquoi (affichée en haut de l'écran)."""
+    lignes = []
+    for nom, erreurs in form.errors.items():
+        libelle = form.fields[nom].label if nom in form.fields else ""
+        for e in erreurs:
+            lignes.append(f"{libelle[:1].upper() + libelle[1:]} : {e}" if libelle else str(e))
+    for titre, fs in jeux:
+        for i, err in enumerate(getattr(fs, "errors", []) or []):
+            for nom, erreurs in err.items():
+                lignes += [f"{titre}, ligne {i + 1} : {e}" for e in erreurs]
+        lignes += [f"{titre} : {e}" for e in fs.non_form_errors()]
+    if not lignes:
+        return "Le formulaire contient des erreurs : vérifiez les champs en rouge."
+    reste = len(lignes) - 2
+    return " · ".join(lignes[:2]) + (f" (et {reste} autre{'s' if reste > 1 else ''} erreur{'s' if reste > 1 else ''} en rouge)" if reste > 0 else "")
+
+
 @login_required
 def editer(request, cle, pk=None):
     module = _module(cle, request, "change" if pk else "add")
@@ -193,7 +211,7 @@ def editer(request, cle, pk=None):
             except ValidationError as e:
                 _messages_erreur(request, e)
         else:
-            messages.error(request, "Le formulaire contient des erreurs : vérifiez les champs en rouge.")
+            messages.error(request, _resume_erreurs(form, jeux))
     return render(request, "interface/formulaire.html", {
         "module": module, "form": form, "obj": obj, "jeux": jeux,
         "titre": f"Modifier « {obj} »" if obj else f"Nouveau — {module.model._meta.verbose_name}",

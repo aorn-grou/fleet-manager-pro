@@ -22,6 +22,13 @@
 </form>
 <script>
 (function(){
+  // Aller directement au premier champ en erreur
+  var err = document.querySelector(".champ-f.erreur, .table-zone .errorlist");
+  if (err) {
+    err.scrollIntoView({behavior: "smooth", block: "center"});
+    var c = err.querySelector && err.querySelector("input, select, textarea");
+    if (c) setTimeout(function(){ c.focus({preventScroll: true}); }, 400);
+  }
   function ajouter(zone){
     var bouton = zone.querySelector(".ajout-ligne"), p = bouton.dataset.prefixe;
     var total = zone.querySelector("#id_" + p + "-TOTAL_FORMS"), n = parseInt(total.value, 10);

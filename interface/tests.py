@@ -59,6 +59,8 @@ class Interface(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Hors service")
         self.assertContains(r, "1234 TBA")  # véhicule disponible proposé
+        msgs = [str(m) for m in r.context["messages"]]
+        self.assertTrue(any(m.startswith("Véhicule : Le véhicule 8857 TBR") for m in msgs), msgs)  # message précis en haut
         self.assertFalse(DemandeDeplacement.objects.exists())
         donnees["vehicule_demande"] = self.v.pk
         self.assertEqual(self.client.post("/m/demandes/nouveau/", donnees).status_code, 302)
