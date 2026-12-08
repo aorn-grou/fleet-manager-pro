@@ -134,6 +134,7 @@ def fiche(request, cle, pk):
         "module": module, "obj": obj, "titre": str(obj), "champs": _champs_affiches(obj), "actions": actions,
         "lignes": lignes, "historique": historique, "modifiable": modifiable,
         "anomalies": getattr(obj, "anomalies", None),
+        "avertissements": obj.avertissements() if hasattr(obj, "avertissements") else None,
         "supprimable": modifiable and request.user.has_perm(module.perm("delete")),
     })
 
@@ -207,6 +208,8 @@ def editer(request, cle, pk=None):
                         nouvel.calculer()
                         nouvel.save()
                 messages.success(request, f"« {nouvel} » enregistré.")
+                for alerte in getattr(nouvel, "avertissements", lambda: [])():
+                    messages.warning(request, alerte)
                 return redirect("fiche", cle=cle, pk=nouvel.pk)
             except ValidationError as e:
                 _messages_erreur(request, e)

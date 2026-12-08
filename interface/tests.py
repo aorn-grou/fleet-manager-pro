@@ -63,7 +63,10 @@ class Interface(TestCase):
         self.assertTrue(any(m.startswith("Véhicule : Le véhicule 8857 TBR") for m in msgs), msgs)  # message précis en haut
         self.assertFalse(DemandeDeplacement.objects.exists())
         donnees["vehicule_demande"] = self.v.pk
-        self.assertEqual(self.client.post("/m/demandes/nouveau/", donnees).status_code, 302)
+        donnees["nb_passagers"] = 9  # trop de passagers : enregistré quand même, avec un avertissement
+        r = self.client.post("/m/demandes/nouveau/", donnees, follow=True)
+        self.assertEqual(DemandeDeplacement.objects.count(), 1)
+        self.assertContains(r, "9 passagers pour")
 
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})

@@ -16,6 +16,7 @@
     {% if supprimable %}<form method="post" action="{% url 'supprimer' module.cle obj.pk %}" data-confirmer="Supprimer définitivement « {{ obj }} » ?">{% csrf_token %}<button class="btn btn-danger" type="submit" title="Supprimer"><i data-lucide="trash-2"></i></button></form>{% endif %}
   </div>
 </div>
+{% if avertissements %}<div class="encart attention"><i data-lucide="triangle-alert"></i><div><b>À vérifier</b><ul style="margin:6px 0 0;padding-left:18px">{% for a in avertissements %}<li>{{ a }}</li>{% endfor %}</ul></div></div>{% endif %}
 {% if anomalies %}<div class="encart attention"><i data-lucide="triangle-alert"></i><div><b>Anomalies à vérifier avant validation</b><ul style="margin:6px 0 0;padding-left:18px">{% for a in anomalies %}<li>{{ a }}</li>{% endfor %}</ul></div></div>{% endif %}
 {% if obj.calcul_explique %}<div class="encart info"><i data-lucide="sparkles"></i><div><b>Proposition automatique</b> — {{ obj.calcul_explique }}</div></div>{% endif %}
 <div class="grille g-21">

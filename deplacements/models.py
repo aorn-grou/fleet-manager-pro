@@ -71,6 +71,15 @@ class DemandeDeplacement(Horodatage):
     def __str__(self):
         return f"{self.numero} — {self.trajet}"
 
+    def avertissements(self):
+        """Points à signaler sans bloquer l'enregistrement."""
+        alertes = []
+        v = self.vehicule_demande if self.vehicule_demande_id else None
+        if v and self.nb_passagers > v.nb_places:
+            alertes.append(f"Attention : {self.nb_passagers} passagers pour {v.nb_places} places dans le {v.immatriculation}. "
+                           "La demande est enregistrée ; vérifiez si un véhicule plus grand ou un 2ᵉ véhicule est nécessaire.")
+        return alertes
+
     @property
     def trajet(self):
         """Départ → étapes → destination (ex. IMM Anosy → Ivandry → IMM Anosy)."""
@@ -79,8 +88,6 @@ class DemandeDeplacement(Horodatage):
 
     def clean(self):
         v = self.vehicule_demande if self.vehicule_demande_id else None
-        if v and self.nb_passagers > v.nb_places:
-            raise ValidationError({"nb_passagers": f"Plus de passagers que de places dans le véhicule ({v.nb_places} places)."})
         if self.statut in ("brouillon", "en_attente", "approuvee"):
             if v and not v.utilisable:
                 raise ValidationError({"vehicule_demande": f"Le véhicule {v.immatriculation} est « {v.get_statut_display()} » : "
