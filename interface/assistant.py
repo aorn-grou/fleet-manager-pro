@@ -3,6 +3,7 @@ Assistant intelligent — réponses calculées par des règles déterministes à
 Fonctionne sans service d'IA externe ; aucune donnée n'est envoyée hors du serveur.
 Chaque réponse indique les données utilisées. Rien n'est inventé.
 """
+from django.utils.timezone import localtime
 from datetime import timedelta
 from decimal import Decimal
 
@@ -99,7 +100,7 @@ def non_factures():
     from deplacements.models import Deplacement
     qs = Deplacement.objects.filter(km_retour__isnull=False, lignes_facture__isnull=True).select_related("vehicule", "chauffeur")[:15]
     return ("Déplacements terminés pas encore facturés",
-            _liste([f"{d.vehicule.immatriculation} — {d.depart_reel:%d/%m/%Y} — {d.distance_reelle} km — {ar(d.cout)}" for d in qs],
+            _liste([f"{d.vehicule.immatriculation} — {localtime(d.depart_reel):%d/%m/%Y} — {d.distance_reelle} km — {ar(d.cout)}" for d in qs],
                    "Tous les déplacements terminés sont facturés."),
             "Déplacements avec kilométrage de retour et sans ligne de facture", "/m/factures/nouveau/")
 

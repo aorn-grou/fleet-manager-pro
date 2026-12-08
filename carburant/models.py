@@ -24,7 +24,11 @@ class CarteCarburant(Horodatage):
     STATUTS = [("active", "Active"), ("bloquee", "Bloquée"), ("expiree", "Expirée"), ("archivee", "Archivée")]
 
     numero = models.CharField("numéro de carte", max_length=40, unique=True)
-    fournisseur = models.CharField(max_length=80)
+    fournisseur = models.CharField(max_length=80, help_text="Ex. : TOTAL, JOVENA.")
+    societe = models.ForeignKey("core.Societe", verbose_name="société", null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="cartes_carburant")
+    porteur = models.CharField(max_length=120, blank=True,
+                               help_text="Pour une carte sans véhicule : PDG, DAJ, véhicule personnel de…")
     vehicule = models.ForeignKey(
         Vehicule, verbose_name="véhicule affecté", null=True, blank=True, on_delete=models.SET_NULL, related_name="cartes"
     )

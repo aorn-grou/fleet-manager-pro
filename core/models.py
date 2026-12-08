@@ -135,6 +135,29 @@ class Departement(Horodatage):
         return self.nom
 
 
+class Prestataire(Horodatage):
+    """Fournisseurs et collaborateurs externes : carburant, assurance, garages, pièces, GPS…"""
+    TYPES = [("carburant", "Carburant"), ("assurance", "Assurance"), ("concessionnaire", "Concessionnaire / garage"),
+             ("pieces", "Vente ou importation de pièces"), ("gps", "GPS / géolocalisation"), ("autre", "Autre")]
+
+    nom = models.CharField(max_length=120, unique=True)
+    type_prestation = models.CharField("type de prestation", max_length=20, choices=TYPES)
+    contacts = models.TextField("noms et contacts", blank=True, help_text="Une personne par ligne : nom, téléphone, e-mail.")
+    telephone = models.CharField("téléphone principal", max_length=40, blank=True)
+    email = models.EmailField("e-mail", blank=True)
+    site_web = models.CharField("site web", max_length=120, blank=True)
+    lieu = models.CharField(max_length=150, blank=True)
+    actif = models.BooleanField(default=True)
+    observations = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name = "prestataire"
+        ordering = ["nom"]
+
+    def __str__(self):
+        return self.nom
+
+
 # --------------------------------------------------------------------------
 # Numérotation fiable et sans doublon
 # --------------------------------------------------------------------------
@@ -219,7 +242,7 @@ class JournalActivite(models.Model):
         indexes = [models.Index(fields=["type_objet", "id_objet"])]
 
     def __str__(self):
-        return f"{self.date:%d/%m/%Y %H:%M} {self.get_action_display()} {self.module} {self.reference}"
+        return f"{timezone.localtime(self.date):%d/%m/%Y %H:%M} {self.get_action_display()} {self.module} {self.reference}"
 
     def save(self, *args, **kwargs):
         if self.pk:

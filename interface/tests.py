@@ -46,6 +46,23 @@ class Interface(TestCase):
         self.assertEqual(self.client.get(f"/m/vehicules/{self.v.pk}/").status_code, 200)
         self.assertContains(self.client.get("/m/vehicules/?q=1234"), "1234 TBA")
 
+    def test_vehicule_hors_service_refuse(self):
+        hs = Vehicule.objects.create(code="V2", marque="Fiat", modele="Ducato", categorie=self.cat, immatriculation="8857 TBR",
+                                     type_carburant=TypeCarburant.objects.get(nom="Gasoil"), capacite_reservoir=80,
+                                     statut="immobilise")
+        t = (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+        f = (timezone.localtime() + timedelta(days=1, hours=3)).strftime("%Y-%m-%dT%H:%M")
+        donnees = {"demandeur": self.admin.pk, "type_course": "planifiee", "depart_prevu": t, "retour_prevu": f,
+                   "lieu_depart": "IMM Anosy", "destination": "Ivandry", "motif": "Course", "nb_passagers": 1,
+                   "vehicule_demande": hs.pk, "l0-TOTAL_FORMS": 0, "l0-INITIAL_FORMS": 0}
+        r = self.client.post("/m/demandes/nouveau/", donnees)
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Hors service")
+        self.assertContains(r, "1234 TBA")  # véhicule disponible proposé
+        self.assertFalse(DemandeDeplacement.objects.exists())
+        donnees["vehicule_demande"] = self.v.pk
+        self.assertEqual(self.client.post("/m/demandes/nouveau/", donnees).status_code, 302)
+
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})
         self.assertEqual(r.status_code, 302)

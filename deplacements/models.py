@@ -5,6 +5,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils.timezone import localtime
 from django.db.models import Q
 
 from core.models import Departement, Horodatage, SequenceDocument, Societe
@@ -13,12 +14,23 @@ from parc.models import Chauffeur, Vehicule
 ARGENT = dict(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("0"))])
 
 
+def _proposer_vehicules(v, places=1):
+    """Propose jusqu'à 3 véhicules disponibles (même société d'abord) ayant assez de places."""
+    from django.db.models import Case, IntegerField, Value, When
+    qs = (Vehicule.objects.filter(statut="disponible", nb_places__gte=max(places or 1, 1)).exclude(pk=v.pk)
+          .annotate(o=Case(When(societe_id=v.societe_id, then=Value(0)), default=Value(1), output_field=IntegerField()))
+          .order_by("o", "immatriculation")[:3])
+    noms = ", ".join(f"{x.immatriculation} ({x.marque} {x.modele})" for x in qs)
+    return f"Véhicules disponibles : {noms}." if noms else "Aucun autre véhicule disponible pour le moment."
+
+
 class DemandeDeplacement(Horodatage):
     STATUTS = [
         ("brouillon", "Brouillon"), ("en_attente", "En attente"), ("approuvee", "Approuvée"),
         ("reservee", "Réservée"), ("en_cours", "En déplacement"), ("retour", "Retour enregistré"),
         ("validee", "Validée"), ("facturee", "Facturée"), ("refusee", "Refusée"), ("annulee", "Annulée"),
     ]
+    TYPES_COURSE = [("planifiee", "Course planifiée"), ("quotidienne", "Course quotidienne"), ("urgence", "Urgence")]
 
     numero = models.CharField("numéro", max_length=30, unique=True, editable=False)
     demandeur = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="demandes_deplacement")
@@ -29,6 +41,7 @@ class DemandeDeplacement(Horodatage):
     departement = models.ForeignKey(Departement, verbose_name="service", null=True, blank=True, on_delete=models.SET_NULL)
     client = models.ForeignKey("finances.Client", verbose_name="client externe", null=True, blank=True, on_delete=models.SET_NULL,
                                help_text="Seulement si la facture va à un client hors des sociétés.")
+    type_course = models.CharField("type de course", max_length=12, choices=TYPES_COURSE, default="planifiee", db_index=True)
     depart_prevu = models.DateTimeField("départ prévu")
     retour_prevu = models.DateTimeField("retour prévu")
     lieu_depart = models.CharField("lieu de départ", max_length=200)
@@ -56,11 +69,29 @@ class DemandeDeplacement(Horodatage):
         constraints = [models.CheckConstraint(condition=Q(retour_prevu__gt=models.F("depart_prevu")), name="demande_retour_apres_depart")]
 
     def __str__(self):
-        return f"{self.numero} — {self.lieu_depart} → {self.destination}"
+        return f"{self.numero} — {self.trajet}"
+
+    @property
+    def trajet(self):
+        """Départ → étapes → destination (ex. IMM Anosy → Ivandry → IMM Anosy)."""
+        etapes = [e.strip() for e in (self.etapes or "").splitlines() if e.strip()]
+        return " → ".join([self.lieu_depart, *etapes, self.destination])
 
     def clean(self):
-        if self.vehicule_demande_id and self.nb_passagers > self.vehicule_demande.nb_places:
-            raise ValidationError({"nb_passagers": "Plus de passagers que de places dans le véhicule."})
+        v = self.vehicule_demande if self.vehicule_demande_id else None
+        if v and self.nb_passagers > v.nb_places:
+            raise ValidationError({"nb_passagers": f"Plus de passagers que de places dans le véhicule ({v.nb_places} places)."})
+        if self.statut in ("brouillon", "en_attente", "approuvee"):
+            if v and not v.utilisable:
+                raise ValidationError({"vehicule_demande": f"Le véhicule {v.immatriculation} est « {v.get_statut_display()} » : "
+                                       f"il ne peut pas être réservé. {_proposer_vehicules(v, self.nb_passagers)}"})
+            c = self.chauffeur if self.chauffeur_id else None
+            if c and c.statut in ("conge", "absent", "suspendu", "archive"):
+                raise ValidationError({"chauffeur": f"{c} est « {c.get_statut_display()} » : choisissez un autre chauffeur."})
+            if c and v:
+                ok, raison = c.peut_conduire(v)
+                if not ok:
+                    raise ValidationError({"chauffeur": f"{c} ne peut pas conduire ce véhicule : {raison}"})
 
     def calculer_cout_estime(self):
         if self.distance_estimee is not None and self.tarif_km is not None:
@@ -105,7 +136,7 @@ class Reservation(Horodatage):
         constraints = [models.CheckConstraint(condition=Q(fin__gt=models.F("debut")), name="reservation_fin_apres_debut")]
 
     def __str__(self):
-        return f"{self.vehicule.immatriculation} {self.debut:%d/%m/%Y %H:%M}"
+        return f"{self.vehicule.immatriculation} {localtime(self.debut):%d/%m/%Y %H:%M}"
 
     def conflits(self):
         """Doubles réservations : même véhicule ou même chauffeur, périodes qui se chevauchent."""
@@ -115,9 +146,13 @@ class Reservation(Horodatage):
         return Reservation.objects.filter(cible, statut="active", debut__lt=self.fin, fin__gt=self.debut).exclude(pk=self.pk)
 
     def clean(self):
+        if self._state.adding and self.statut == "active" and self.vehicule_id and not self.vehicule.utilisable:
+            v = self.vehicule
+            raise ValidationError(f"Le véhicule {v.immatriculation} est « {v.get_statut_display()} » : réservation impossible. "
+                                  f"{_proposer_vehicules(v)}")
         if self.debut and self.fin and self.statut == "active" and self.conflits().exists():
             c = self.conflits().first()
-            raise ValidationError(f"Double réservation : conflit avec {c} (jusqu'au {c.fin:%d/%m/%Y %H:%M}).")
+            raise ValidationError(f"Double réservation : conflit avec {c} (jusqu'au {localtime(c.fin):%d/%m/%Y %H:%M}).")
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
@@ -166,7 +201,7 @@ class Deplacement(Horodatage):
         ]
 
     def __str__(self):
-        return f"{self.vehicule.immatriculation} — {self.depart_reel:%d/%m/%Y}"
+        return f"{self.vehicule.immatriculation} — {localtime(self.depart_reel):%d/%m/%Y}"
 
     def clean(self):
         if self.km_retour is not None and self.km_retour < self.km_depart:

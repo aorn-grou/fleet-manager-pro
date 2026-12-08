@@ -13,11 +13,12 @@ SOCIETES = [
     ("Institut Médical de Madagascar", "IMM", "imm.png", "For Excellence in Care", "#1E3A8A"),
     ("AROVY Healthcare", "AROVY", "arovy.png", "Miahy ny ankohonana", "#C62828"),
     ("VOAHARY", "VOAHARY", "voahary.png", "", "#7CB342"),
+    ("Madagascar Medical Technology", "MMT", "mmt.png", "", "#0E7490"),
 ]
 
 
 class Command(BaseCommand):
-    help = "Crée les sociétés IMM, AROVY et VOAHARY avec leur logo."
+    help = "Crée les sociétés IMM, AROVY, VOAHARY et MMT avec leur logo."
 
     def handle(self, *args, **opts):
         from core.models import Societe

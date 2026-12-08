@@ -55,7 +55,7 @@ class CategorieVehicule(models.Model):
 class Vehicule(Horodatage):
     STATUTS = [
         ("disponible", "Disponible"), ("reserve", "Réservé"), ("en_deplacement", "En déplacement"),
-        ("en_reparation", "En réparation"), ("immobilise", "Immobilisé"), ("archive", "Archivé"),
+        ("en_reparation", "En réparation"), ("immobilise", "Hors service (HS)"), ("archive", "Archivé"),
     ]
     ETATS = [("bon", "Bon"), ("moyen", "Moyen"), ("mauvais", "Mauvais")]
 

@@ -1,4 +1,5 @@
 """Boutons métier des fiches (validation humaine, circuits d'approbation)."""
+from django.utils.timezone import localtime
 from dataclasses import dataclass
 from typing import Callable
 
@@ -45,8 +46,11 @@ def _notifier(destinataires, titre, message, lien, priorite="info"):
 def soumettre_demande(request, d):
     d.full_clean()
     _statut(d, "en_attente", request.user)
-    _notifier(_responsables().exclude(pk=request.user.pk), f"Nouvelle demande de déplacement {d.numero}",
-              f"{d.lieu_depart} → {d.destination}, départ le {d.depart_prevu:%d/%m/%Y %H:%M}", f"/m/demandes/{d.pk}/", "attention")
+    urgent = d.type_course == "urgence"
+    _notifier(_responsables().exclude(pk=request.user.pk),
+              f"{'URGENCE — ' if urgent else ''}Nouvelle demande de déplacement {d.numero}",
+              f"{d.trajet}, départ le {localtime(d.depart_prevu):%d/%m/%Y %H:%M}", f"/m/demandes/{d.pk}/",
+              "urgent" if urgent else "attention")
     return "Demande envoyée pour validation."
 
 
@@ -92,9 +96,9 @@ def preparer_facture(request, d):
     with transaction.atomic():
         f = Facture.objects.create(societe_emettrice=d.societe, societe_cliente=d.societe_facturee, client=d.client,
                                    departement=d.departement, demande=d, cree_par=request.user,
-                                   observations=f"Demande {d.numero} — {d.lieu_depart} → {d.destination}")
+                                   observations=f"Demande {d.numero} — {d.trajet}")
         LigneFacture.objects.create(facture=f, deplacement=dep, quantite=dep.distance_reelle, prix_unitaire=dep.tarif_km_applique,
-                                    description=f"Déplacement {d.lieu_depart} – {d.destination} du {dep.depart_reel:%d/%m/%Y}, "
+                                    description=f"Déplacement {d.trajet} du {localtime(dep.depart_reel):%d/%m/%Y}, "
                                                 f"véhicule {dep.vehicule.immatriculation} (kilomètres parcourus)")
         if dep.frais_supplementaires:
             LigneFacture.objects.create(facture=f, quantite=1, prix_unitaire=dep.frais_supplementaires,

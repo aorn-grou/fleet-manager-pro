@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from .models import (DemandeApprobation, Departement, Document, Entreprise, JournalActivite, LotImportation,
                      ModeleRapport, Notification, Parametre, PropositionAutomatique, QuestionSecrete,
-                     RegleAutomatisation, SequenceDocument, Societe, TentativeConnexion)
+                     Prestataire, RegleAutomatisation, SequenceDocument, Societe, TentativeConnexion)
 
 admin.site.site_header = "Fleet Manager Pro — MMT"
 admin.site.site_title = "Fleet Manager Pro"
@@ -129,3 +129,10 @@ class TentativeAdmin(admin.ModelAdmin):
 class SocieteAdmin(AuteurMixin, admin.ModelAdmin):
     list_display = ("sigle", "nom", "telephone", "nif", "active")
     search_fields = ("nom", "sigle")
+
+
+@admin.register(Prestataire)
+class PrestataireAdmin(admin.ModelAdmin):
+    list_display = ("nom", "type_prestation", "telephone", "lieu", "actif")
+    list_filter = ("type_prestation", "actif")
+    search_fields = ("nom", "contacts", "lieu")
