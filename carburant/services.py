@@ -121,6 +121,7 @@ def valider_ravitaillement(rav, utilisateur):
             v.km_actuel = rav.kilometrage
             v.save(update_fields=["km_actuel", "modifie_le"])
         JournalActivite.ecrire("validation", rav, utilisateur, module="carburant")
+        v.recalculer_conso()
     return rav
 
 

@@ -66,6 +66,10 @@ def valeur(obj, nom):
         return timezone.localtime(v).strftime("%d/%m/%Y %H:%M")
     if isinstance(v, datetime.date):
         return v.strftime("%d/%m/%Y")
+    if nom in ("consommation", "conso_moyenne", "conso_theorique"):
+        return f"{v} L/100 km".replace(".", ",")
+    if nom == "km_parcourus":
+        return f"{v:,} km".replace(",", " ")
     if isinstance(v, int) and nom.startswith("km") or nom in ("kilometrage", "distance_reelle"):
         return f"{v:,} km".replace(",", " ")
     if nom == "logo" and v and obj._meta.model_name == "societe":

@@ -74,6 +74,10 @@ class Vehicule(Horodatage):
     nb_places = models.PositiveSmallIntegerField("nombre de places", default=5)
     km_initial = models.PositiveIntegerField("kilométrage initial", default=0)
     km_actuel = models.PositiveIntegerField("kilométrage actuel", default=0)
+    conso_moyenne = models.DecimalField("consommation moyenne réelle (L/100 km)", max_digits=6, decimal_places=1,
+                                        null=True, blank=True, editable=False)
+    cout_km_carburant = models.DecimalField("coût carburant moyen par km (Ar)", max_digits=10, decimal_places=0,
+                                            null=True, blank=True, editable=False)
     conso_theorique = models.DecimalField(
         "consommation théorique (L/100 km)", max_digits=5, decimal_places=2, null=True, blank=True
     )
@@ -98,6 +102,20 @@ class Vehicule(Horodatage):
     class Meta:
         verbose_name = "véhicule"
         ordering = ["immatriculation"]
+
+    def recalculer_conso(self, derniers=10):
+        """Moyennes réelles sur les derniers pleins validés : litres et coûts divisés par les km parcourus."""
+        from decimal import ROUND_HALF_UP, Decimal
+
+        pleins = list(self.ravitaillements.filter(statut="valide").order_by("-date")[:derniers])[::-1]
+        self.conso_moyenne = self.cout_km_carburant = None
+        if len(pleins) >= 2 and pleins[-1].kilometrage > pleins[0].kilometrage:
+            km = pleins[-1].kilometrage - pleins[0].kilometrage
+            litres = sum(p.quantite_litres for p in pleins[1:])
+            argent = sum(p.montant or 0 for p in pleins[1:])
+            self.conso_moyenne = (litres / km * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)
+            self.cout_km_carburant = (Decimal(argent) / km).quantize(Decimal("1"), ROUND_HALF_UP)
+        self.save(update_fields=["conso_moyenne", "cout_km_carburant", "modifie_le"])
 
     def __str__(self):
         return f"{self.immatriculation} — {self.marque} {self.modele}"

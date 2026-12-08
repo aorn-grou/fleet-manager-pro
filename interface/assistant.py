@@ -52,6 +52,23 @@ def plus_gros_consommateur():
             "/m/ravitaillements/")
 
 
+def consommation_reelle():
+    from parc.models import Vehicule
+    qs = Vehicule.objects.filter(conso_moyenne__isnull=False).order_by("-conso_moyenne")
+    lignes = []
+    for v in qs:
+        l = f"{v.immatriculation} ({v.marque} {v.modele}) : {v.conso_moyenne} L/100 km".replace(".", ",")
+        if v.cout_km_carburant:
+            l += f" — {ar(v.cout_km_carburant)} par km"
+        if v.conso_theorique:
+            l += f" (prévu {v.conso_theorique} L/100 km)".replace(".", ",")
+        lignes.append(l)
+    return ("Consommation réelle de chaque véhicule",
+            _liste(lignes, "Pas encore assez de pleins : il faut au moins 2 ravitaillements validés par véhicule."),
+            "Calculée automatiquement sur les 10 derniers pleins validés (litres et coûts ÷ kilomètres parcourus)",
+            "/m/vehicules/")
+
+
 def depenses_du_mois():
     from carburant.models import Ravitaillement
     from finances.models import Depense
@@ -125,6 +142,7 @@ QUESTIONS = [
     ("vehicules", "Quels véhicules sont disponibles aujourd'hui ?", "car", vehicules_disponibles),
     ("chauffeurs", "Quels chauffeurs peuvent partir en mission ?", "id-card", chauffeurs_disponibles),
     ("conso", "Quel véhicule consomme le plus de carburant ?", "fuel", plus_gros_consommateur),
+    ("conso-reelle", "Quelle est la consommation réelle de chaque véhicule ?", "gauge", consommation_reelle),
     ("depenses", "Combien avons-nous dépensé ce mois-ci ?", "banknote", depenses_du_mois),
     ("cartes", "Quelles cartes doivent être rechargées ?", "battery-low", cartes_a_recharger),
     ("entretiens", "Quels véhicules nécessitent un entretien ?", "wrench", entretiens_a_prevoir),

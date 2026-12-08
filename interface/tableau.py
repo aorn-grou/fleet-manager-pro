@@ -114,6 +114,15 @@ def donnees(user):
         exp = c.date_expiration_permis < auj
         alertes.append(("urgent" if exp else "attention", "id-card", f"Permis de {c.nom} {c.prenom}",
                         f"{'Expiré' if exp else 'Expire'} le {c.date_expiration_permis:%d/%m/%Y}", f"/m/chauffeurs/{c.pk}/"))
+    from core.models import Parametre
+    from parc.models import Vehicule as _V
+
+    tol = Decimal(Parametre.get("surconsommation_tolerance_pct", 25))
+    suivis = _V.objects.filter(conso_moyenne__isnull=False).exclude(statut="archive")
+    for v in suivis.filter(conso_theorique__isnull=False):
+        if v.conso_moyenne > v.conso_theorique * (1 + tol / 100):
+            alertes.append(("attention", "gauge", f"Consommation élevée : {v.immatriculation}",
+                            f"{v.conso_moyenne} L/100 km pour {v.conso_theorique} prévus".replace(".", ","), f"/m/vehicules/{v.pk}/"))
     for c in bas[:8]:
         alertes.append(("attention", "battery-low", f"{c} sous le seuil", f"Solde {ar(c.solde_actuel)} / seuil {ar(c.seuil_minimal)}", f"/m/cartes/{c.pk}/"))
     n_inc = Incident.objects.exclude(statut__in=["resolu", "cloture"]).count()
@@ -131,6 +140,10 @@ def donnees(user):
     t = tendance(carbu_mois, carbu_prec)
     if t is not None:
         phrases.append(f"Les dépenses de carburant ont {'augmenté' if t >= 0 else 'baissé'} de {abs(t)} % par rapport au mois précédent.")
+    if suivis.exists():
+        moy = sum(v.conso_moyenne for v in suivis) / suivis.count()
+        phrases.append(f"Consommation moyenne réelle du parc : {moy:.1f} L/100 km sur {suivis.count()} véhicule"
+                       f"{'s' if suivis.count() > 1 else ''} suivi{'s' if suivis.count() > 1 else ''}.".replace(".", ",", 1))
     urgentes = sum(1 for a in alertes if a[0] == "urgent")
     if urgentes:
         phrases.append(f"{urgentes} échéance{'s' if urgentes > 1 else ''} administrative{'s' if urgentes > 1 else ''} {'sont dépassées' if urgentes > 1 else 'est dépassée'}.")

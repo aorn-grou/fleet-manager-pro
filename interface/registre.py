@@ -39,7 +39,7 @@ M = Module
 MODULES = [
     # Gestion du parc
     M("vehicules", "parc.Vehicule", "Véhicules", "car",
-      ["immatriculation", "marque", "modele", "societe", "categorie", "statut", "km_actuel", "chauffeur_principal"],
+      ["immatriculation", "marque", "modele", "societe", "categorie", "statut", "km_actuel", "conso_moyenne", "chauffeur_principal"],
       ["immatriculation", "marque", "modele", "code", "numero_chassis", "societe__sigle"], ["societe", "statut", "categorie", "type_carburant"],
       sous_titre="Fiches et statuts de tous les véhicules du parc"),
     M("chauffeurs", "parc.Chauffeur", "Chauffeurs", "id-card",
@@ -83,7 +83,7 @@ MODULES = [
       ["numero", "fournisseur", "porteur", "vehicule__immatriculation", "societe__sigle"],
       ["statut", "societe"], sous_titre="Le solde ne change que par des transactions justifiées"),
     M("ravitaillements", "carburant.Ravitaillement", "Ravitaillements", "fuel",
-      ["numero", "date", "vehicule", "quantite_litres", "montant", "carte", "statut"],
+      ["numero", "date", "vehicule", "quantite_litres", "montant", "km_parcourus", "consommation", "carte", "statut"],
       ["numero", "numero_ticket", "vehicule__immatriculation", "station"], ["statut", "plein_complet"],
       exclure=["statut", "anomalies_verifiees"], actions=["valider_ravitaillement", "valider_ravitaillement_force"],
       sous_titre="Montant = litres × prix ; anomalies détectées avant validation"),

@@ -150,6 +150,11 @@ class Ravitaillement(Horodatage):
                                       help_text="Vide si payé avec la carte carburant.")
     numero_ticket = models.CharField("numéro du ticket", max_length=60, blank=True)
     justificatif = models.ImageField("photo du justificatif", upload_to="carburant/tickets/%Y/%m/", blank=True)
+    km_parcourus = models.PositiveIntegerField("km depuis le plein précédent", null=True, blank=True, editable=False)
+    consommation = models.DecimalField("consommation (L/100 km)", max_digits=6, decimal_places=1, null=True, blank=True,
+                                       editable=False)
+    cout_km = models.DecimalField("coût carburant par km (Ar)", max_digits=10, decimal_places=0, null=True, blank=True,
+                                  editable=False)
     anomalies = models.JSONField(default=list, blank=True, editable=False)
     anomalies_verifiees = models.BooleanField("anomalies vérifiées par un responsable", default=False)
     transaction = models.OneToOneField(TransactionCarte, null=True, blank=True, on_delete=models.PROTECT, editable=False)
@@ -170,9 +175,20 @@ class Ravitaillement(Horodatage):
         return f"{self.numero} — {self.vehicule.immatriculation} {self.quantite_litres} L"
 
     def calculer(self):
-        """Montant total = quantité × prix par litre."""
+        """Montant = quantité × prix ; km, consommation et coût par km depuis le plein précédent du véhicule."""
         if self.quantite_litres and self.prix_litre:
+            self.quantite_litres, self.prix_litre = Decimal(str(self.quantite_litres)), Decimal(str(self.prix_litre))
             self.montant = (self.quantite_litres * self.prix_litre).quantize(Decimal("1"), ROUND_HALF_UP)
+        self.km_parcourus = self.consommation = self.cout_km = None
+        if self.vehicule_id and self.date and self.kilometrage is not None:
+            prec = (Ravitaillement.objects.filter(vehicule_id=self.vehicule_id, date__lt=self.date)
+                    .exclude(statut="annule").exclude(pk=self.pk).order_by("-date").first())
+            if prec and self.kilometrage > prec.kilometrage:
+                km = self.kilometrage - prec.kilometrage
+                self.km_parcourus = km
+                self.consommation = (self.quantite_litres / km * 100).quantize(Decimal("0.1"), ROUND_HALF_UP)
+                if self.montant:
+                    self.cout_km = (self.montant / km).quantize(Decimal("1"), ROUND_HALF_UP)
         return self.montant
 
     def save(self, *args, **kwargs):

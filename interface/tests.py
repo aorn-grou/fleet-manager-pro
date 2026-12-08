@@ -83,6 +83,25 @@ class Interface(TestCase):
         self.assertEqual(self.v.statut, "disponible")
         self.assertFalse(d.reservations.filter(statut="active").exists())
 
+    def test_consommation_calculee(self):
+        from carburant.models import Ravitaillement
+        from carburant.services import valider_ravitaillement
+        g = TypeCarburant.objects.get(nom="Gasoil")
+        self.v.type_carburant = g; self.v.save()
+        t = timezone.now() - timedelta(days=2)
+        r1 = Ravitaillement.objects.create(date=t, vehicule=self.v, type_carburant=g, quantite_litres=40, prix_litre=5000, kilometrage=1000)
+        valider_ravitaillement(r1, self.admin)
+        r2 = Ravitaillement.objects.create(date=t + timedelta(days=1), vehicule=self.v, type_carburant=g, quantite_litres=20,
+                                           prix_litre=5000, kilometrage=1200)
+        self.assertEqual(r2.km_parcourus, 200)
+        self.assertEqual(str(r2.consommation), "10.0")
+        self.assertEqual(r2.cout_km, 500)
+        valider_ravitaillement(r2, self.admin)
+        self.v.refresh_from_db()
+        self.assertEqual(str(self.v.conso_moyenne), "10.0")
+        self.assertEqual(self.v.cout_km_carburant, 500)
+        self.assertContains(self.client.get("/assistant/?q=conso-reelle"), "10,0 L/100 km")
+
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})
         self.assertEqual(r.status_code, 302)
