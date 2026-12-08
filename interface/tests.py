@@ -68,6 +68,21 @@ class Interface(TestCase):
         self.assertEqual(DemandeDeplacement.objects.count(), 1)
         self.assertContains(r, "9 passagers pour")
 
+    def test_annuler_course_libere_vehicule(self):
+        from deplacements.models import DemandeDeplacement as D
+        t = timezone.now() + timedelta(days=1)
+        d = D.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=2), lieu_depart="IMM Anosy",
+                             destination="Ivandry", motif="Course", nb_passagers=1, vehicule_demande=self.v, statut="en_attente")
+        self.client.post(f"/m/demandes/{d.pk}/action/approuver_demande/")
+        self.v.refresh_from_db(); self.assertEqual(self.v.statut, "reserve")
+        r = self.client.post(f"/m/demandes/{d.pk}/action/annuler_demande/", {"motif": ""}, follow=True)
+        d.refresh_from_db(); self.assertEqual(d.statut, "reservee")  # motif obligatoire
+        self.client.post(f"/m/demandes/{d.pk}/action/annuler_demande/", {"motif": "Rendez-vous reporté"})
+        d.refresh_from_db(); self.v.refresh_from_db()
+        self.assertEqual(d.statut, "annulee")
+        self.assertEqual(self.v.statut, "disponible")
+        self.assertFalse(d.reservations.filter(statut="active").exists())
+
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})
         self.assertEqual(r.status_code, 302)

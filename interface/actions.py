@@ -78,6 +78,47 @@ def refuser_demande(request, d):
     return "Demande refusée."
 
 
+AVANT_DEPART = ("brouillon", "en_attente", "approuvee", "reservee")
+
+
+def _annulable(d):
+    dep = getattr(d, "deplacement", None) if hasattr(d, "deplacement") else None
+    return d.statut in AVANT_DEPART and dep is None
+
+
+def annuler_demande(request, d):
+    """Imprévu : la course n'a plus lieu. Les réservations sont annulées et la voiture est libérée."""
+    motif = request.POST.get("motif", "").strip()
+    if not motif:
+        raise ValidationError("Écrivez la raison de l'annulation dans la case « Motif » (ex. : rendez-vous reporté).")
+    with transaction.atomic():
+        for r in d.reservations.filter(statut="active"):
+            r.statut = "annulee"
+            r.observations = (r.observations + "\n" if r.observations else "") + f"Annulée : {motif}"
+            r.save()
+        _statut(d, "annulee", request.user, motif)
+    _notifier([d.demandeur], f"Demande {d.numero} annulée", motif, f"/m/demandes/{d.pk}/", "attention")
+    return "Demande annulée : la voiture et le chauffeur sont de nouveau libres."
+
+
+def annuler_reservation(request, r):
+    """Libère la voiture sans supprimer la demande : elle repasse « En attente » pour choisir un autre véhicule."""
+    motif = request.POST.get("motif", "").strip()
+    if not motif:
+        raise ValidationError("Écrivez la raison dans la case « Motif » (ex. : véhicule tombé en panne).")
+    with transaction.atomic():
+        r.statut = "annulee"
+        r.observations = (r.observations + "\n" if r.observations else "") + f"Annulée : {motif}"
+        r.save()
+        JournalActivite.ecrire("annulation", r, request.user, motif=motif)
+        d = r.demande
+        if d and d.statut == "reservee" and not d.reservations.filter(statut="active").exists():
+            _statut(d, "en_attente", request.user, f"Réservation annulée : {motif}")
+            _notifier(_responsables(), f"Demande {d.numero} : véhicule à réattribuer", motif, f"/m/demandes/{d.pk}/", "attention")
+            return "Réservation annulée : la voiture est libérée et la demande attend un autre véhicule."
+    return "Réservation annulée : la voiture est libérée."
+
+
 def _facturable(d):
     dep = getattr(d, "deplacement", None)
     return (d.statut in ("retour", "validee") and dep is not None and dep.cout is not None
@@ -165,6 +206,11 @@ ACTIONS = {a.nom: a for a in [
       lambda o: o.statut == "en_attente", approuver_demande, confirmation="Approuver cette demande ?"),
     A("refuser_demande", "Refuser", "x", "danger", "deplacements.change_demandedeplacement",
       lambda o: o.statut in ("brouillon", "en_attente"), refuser_demande, motif=True),
+    A("annuler_demande", "Annuler la course", "ban", "danger", "deplacements.change_demandedeplacement",
+      _annulable, annuler_demande, motif=True, confirmation="Annuler cette course ? La voiture sera libérée."),
+    A("annuler_reservation", "Annuler la réservation", "ban", "danger", "deplacements.change_reservation",
+      lambda o: o.statut == "active" and not (o.demande_id and hasattr(o.demande, "deplacement")), annuler_reservation,
+      motif=True, confirmation="Annuler cette réservation ? La voiture sera libérée."),
     A("preparer_facture", "Préparer la facture", "receipt", "primaire", "finances.add_facture",
       _facturable, preparer_facture),
     A("valider_ravitaillement", "Valider", "check", "succes", "carburant.change_ravitaillement",

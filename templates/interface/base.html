@@ -59,7 +59,7 @@
         </div>
       </div>
     </header>
-    <main class="contenu">{% block contenu %}{% endblock %}</main>
+    <main class="contenu">{% if request.path != "/" %}<button type="button" class="btn-retour" onclick="fmRetour()" title="Revenir à la page précédente"><i data-lucide="arrow-left"></i>Retour</button>{% endif %}{% block contenu %}{% endblock %}</main>
   </div>
 </div>
 <div class="toasts">{% for m in messages %}<div class="toast {{ m.tags }}"><i data-lucide="{% if m.tags == 'success' %}circle-check{% elif m.tags == 'error' %}circle-alert{% else %}info{% endif %}"></i><div>{{ m }}</div><button onclick="this.parentElement.remove()" aria-label="Fermer">✕</button></div>{% endfor %}</div>
@@ -95,5 +95,12 @@ if(window.lucide)lucide.createIcons();
 })();
 </script>
 {% block scripts %}{% endblock %}
+<script>
+function fmRetour(){
+  var ici = location.origin;
+  if (document.referrer && document.referrer.indexOf(ici) === 0 && document.referrer !== location.href && history.length > 1) { history.back(); return; }
+  var fil = document.querySelector(".fil a"); location.href = fil ? fil.href : "/";
+}
+</script>
 </body>
 </html>

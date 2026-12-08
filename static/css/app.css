@@ -93,6 +93,7 @@ body.replie .principal{margin-left:80px}
 .entete{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
 .entete h1{font-size:26px;font-weight:700}
 .entete p{margin:4px 0 0;color:var(--doux)}
+.btn-retour{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px 0 10px;margin:0 0 12px;border:1px solid var(--bord);border-radius:999px;background:var(--surface,#fff);color:var(--texte,#0f172a);font-family:inherit;font-weight:600;font-size:13px;cursor:pointer;transition:all .15s}.btn-retour svg{width:16px;height:16px}.btn-retour:hover{border-color:var(--bleu);color:var(--bleu);transform:translateX(-2px)}
 .fil{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--doux);margin-bottom:6px}
 .fil a{color:var(--doux)}.fil a:hover{color:var(--bleu)}
 
