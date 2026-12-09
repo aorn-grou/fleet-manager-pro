@@ -230,8 +230,12 @@ class Deplacement(Horodatage):
         return self.distance_reelle, self.cout
 
     def save(self, *args, **kwargs):
-        if self.tarif_km_applique is None:
-            self.tarif_km_applique = self.vehicule.tarif_applicable
+        if self.tarif_km_applique is None or (not self.tarif_km_applique and self.demande_id and self.demande.tarif_km):
+            # Le tarif écrit dans la demande passe avant le tarif du véhicule (il peut être négocié pour cette course)
+            if self.demande_id and self.demande.tarif_km:
+                self.tarif_km_applique = self.demande.tarif_km
+            else:
+                self.tarif_km_applique = self.vehicule.tarif_applicable or 0
         self.calculer()
         if self.km_retour is not None and self.statut == "en_cours":
             self.statut = "retour"

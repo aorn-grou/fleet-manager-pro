@@ -667,3 +667,25 @@ class FacturesTableauDeBord(Interface):
         self.assertContains(page, "Brouillon n°")
         self.assertContains(page, "à valider")
         self.assertContains(page, "1 facture à valider")
+
+
+class TarifDeLaDemande(Interface):
+    def test_tarif_de_la_demande_utilise_pour_la_course(self):
+        from core.models import Societe
+        from deplacements.models import Deplacement
+        from parc.models import Chauffeur
+
+        self.v.tarif_km = None
+        self.v.save()
+        self.cat.tarif_km = 0
+        self.cat.save()
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMMT")
+        c = Chauffeur.objects.create(matricule="C5", nom="Rakoto", numero_permis="P5", societe=imm)
+        t = timezone.now()
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=7),
+                                              lieu_depart="A", destination="B", motif="EEG", distance_estimee=12, tarif_km=4000,
+                                              vehicule_demande=self.v, chauffeur=c, societe=imm, societe_facturee=imm, statut="reservee")
+        dep = Deplacement.objects.create(demande=d, vehicule=self.v, chauffeur=c, depart_reel=t, km_depart=100)
+        dep.km_retour = 112
+        dep.save()
+        self.assertEqual((dep.tarif_km_applique, dep.cout), (Decimal("4000"), Decimal("48000")))
