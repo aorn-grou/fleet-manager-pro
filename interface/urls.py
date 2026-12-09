@@ -4,6 +4,8 @@ from . import excel, views
 
 urlpatterns = [
     path("", views.tableau_de_bord, name="tableau_de_bord"),
+    path("import-export/", excel.centre, name="import_export"),
+    path("import-export/tout/", excel.tout_exporter, name="tout_exporter"),
     path("m/<slug:cle>/exporter/", excel.exporter, name="exporter"),
     path("m/<slug:cle>/importer/", excel.importer, name="importer"),
     path("m/<slug:cle>/modele-excel/", excel.modele, name="modele_excel"),

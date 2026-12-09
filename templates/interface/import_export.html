@@ -1,0 +1,63 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Import / Export Excel</h1>
+  <p>Déposez un fichier Excel, même gros et avec plusieurs feuilles : le logiciel reconnaît ce que contient chaque feuille, vérifie chaque ligne et n'importe que ce que vous confirmez.</p></div></div>
+
+{% if not feuilles %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px">
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-up"></i>Importer un fichier</h2></div>
+    <div class="carte-corps" style="display:grid;gap:14px">
+      <p style="margin:0;color:var(--doux)">Véhicules, chauffeurs, cartes carburant, prestataires, assurances, visites, entretiens… une feuille par type de données. Rien n'est enregistré avant votre confirmation.</p>
+      <form method="post" enctype="multipart/form-data" class="anti-double" style="display:grid;gap:12px">{% csrf_token %}
+        <input type="file" name="fichier" accept=".xlsx,.xlsm" required class="fichier">
+        <div><button class="btn btn-primaire" type="submit"><i data-lucide="scan-search"></i>Analyser le fichier</button></div>
+      </form>
+    </div></div>
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-down"></i>Exporter</h2></div>
+    <div class="carte-corps" style="display:grid;gap:14px">
+      <div><a class="btn btn-excel" href="{% url 'tout_exporter' %}"><i data-lucide="files"></i>Tout exporter (une feuille par module)</a></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">{% for m in exportables %}{% if not m.reference %}<a class="btn btn-petit" href="{% url 'exporter' m.cle %}"><i data-lucide="{{ m.icone }}"></i>{{ m.titre }}</a>{% endif %}{% endfor %}</div>
+    </div></div>
+  <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-spreadsheet"></i>Modèles à remplir</h2></div>
+    <div class="carte-corps" style="display:flex;flex-wrap:wrap;gap:8px">
+      {% for m in importables %}{% if not m.reference %}<a class="btn btn-petit" href="{% url 'modele_excel' m.cle %}"><i data-lucide="{{ m.icone }}"></i>{{ m.titre }}</a>{% endif %}{% endfor %}
+    </div></div>
+</div>
+{% else %}
+<form method="post" class="anti-double">{% csrf_token %}<input type="hidden" name="lot" value="{{ lot.pk }}">
+<div class="encart info"><i data-lucide="info"></i><div>Vérifiez ce que le logiciel a compris pour chaque feuille. Vous pouvez changer le type de données ou ignorer une feuille, puis cliquer sur <b>Revérifier</b>. Les lignes « à corriger » ne seront pas importées.</div></div>
+{% for fe in feuilles %}
+<div class="carte" style="margin-bottom:16px"><div class="carte-tete" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+  <h2><i data-lucide="sheet"></i>Feuille « {{ fe.nom }} »</h2>
+  <select class="inp" name="choix:{{ fe.nom }}" style="max-width:280px">
+    <option value="" {% if fe.ignoree %}selected{% endif %}>— Ignorer cette feuille —</option>
+    {% for m in importables %}<option value="{{ m.cle }}" {% if fe.module and fe.module.cle == m.cle %}selected{% endif %}>{{ m.titre }}</option>{% endfor %}
+  </select></div>
+  <div class="carte-corps">
+  {% if fe.ignoree %}<p style="margin:0;color:var(--doux)">Feuille ignorée.</p>
+  {% else %}
+    {% for a in fe.alertes %}<div class="encart attention"><i data-lucide="triangle-alert"></i><div>{{ a }}</div></div>{% endfor %}
+    {% if fe.module %}
+    <p style="margin:0 0 8px"><b>Reconnue comme : {{ fe.module.titre }}</b> · titres en ligne {{ fe.ligne_titres }} ·
+      <span class="badge badge-vert">{{ fe.nb_ok }} prête{{ fe.nb_ok|pluralize }}</span>
+      {% if fe.nb_ko %}<span class="badge badge-rouge">{{ fe.nb_ko }} à corriger</span>{% endif %}</p>
+    <details style="margin-bottom:8px"><summary style="cursor:pointer;color:var(--bleu)">Colonnes reconnues ({{ fe.colonnes|length }}){% if fe.deduit %} et valeurs déduites{% endif %}</summary>
+      <ul style="margin:6px 0;padding-left:18px">{% for c in fe.colonnes %}<li>{{ c }}</li>{% endfor %}{% for d in fe.deduit %}<li><i>Déduit du nom de la feuille : {{ d }}</i></li>{% endfor %}</ul></details>
+    {% if fe.erreurs %}<details><summary style="cursor:pointer;color:var(--rouge)">Voir les lignes à corriger</summary>
+      <ul style="margin:6px 0;padding-left:18px;color:var(--rouge)">{% for r in fe.erreurs %}<li>Ligne {{ r.ligne }} ({{ r.apercu|default:"—" }}) : {{ r.erreurs|join:" ; " }}</li>{% endfor %}</ul>
+      {% if fe.nb_ko > 8 %}<p style="color:var(--doux);margin:0">… et {{ fe.nb_ko|add:"-8" }} autre(s).</p>{% endif %}</details>{% endif %}
+    {% if fe.notes %}<details style="margin-top:6px"><summary style="cursor:pointer;color:#B45309">Remarques ({{ fe.notes|length }}) : valeurs non trouvées, laissées vides</summary>
+      <ul style="margin:6px 0;padding-left:18px;color:#B45309">{% for r in fe.notes|slice:":8" %}<li>Ligne {{ r.ligne }} : {{ r.notes|join:" ; " }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if fe.nb_ok %}<label class="case-ligne" style="margin-top:10px"><input type="checkbox" name="importer:{{ fe.nom }}" value="1" checked> Importer les {{ fe.nb_ok }} ligne{{ fe.nb_ok|pluralize }} prête{{ fe.nb_ok|pluralize }} de cette feuille</label>{% endif %}
+    {% endif %}
+  {% endif %}
+  </div></div>
+{% endfor %}
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+  <button class="btn btn-primaire" type="submit" name="etape" value="importer"><i data-lucide="check"></i>Importer les feuilles cochées</button>
+  <button class="btn" type="submit" name="etape" value="analyser"><i data-lucide="refresh-cw"></i>Revérifier avec ces choix</button>
+  <a class="btn" href="{% url 'import_export' %}"><i data-lucide="rotate-ccw"></i>Autre fichier</a>
+</div>
+</form>
+{% endif %}
+{% endblock %}

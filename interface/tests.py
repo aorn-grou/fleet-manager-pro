@@ -132,6 +132,42 @@ class Interface(TestCase):
         self.assertTrue(Vehicule.objects.filter(immatriculation="8857 TBR", statut="immobilise").exists())
         self.assertFalse(Vehicule.objects.filter(immatriculation="0000 AAA").exists())
 
+    def test_centre_import_classeur_terrain(self):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook, load_workbook
+        from core.models import Prestataire
+        from carburant.models import CarteCarburant
+        from core.models import Societe
+        Societe.objects.get_or_create(sigle="IMM", defaults={"nom": "Institut Médical de Madagascar"})
+        wb = Workbook(); ws = wb.active; ws.title = "COLLABORATEURS"
+        ws.append(["LISTE DES PRESTATAIRES"])
+        ws.append(["N°", "Nom du préstataire", "Type de prestation", "Nom et contact", "Lieu"])
+        ws.append([1, "TOTAL", "CARBURANT", "Mlle FANILO : 032", "Ankorondrano"])
+        ws.append([1, "TOTAL", "CARBURANT", "Mr MAMITIANA : 032", "Ankorondrano"])
+        ws.append([2, "CAR ELEMENT", "IMPORTATION PIECES", "034", "Ambohimanambola"])
+        c = wb.create_sheet("CARTE ET CODE")
+        c.append(["INSTITUT MEDICAL DE MADAGASCAR"])
+        c.append(["Numéro carte", "Immatriculation", "Porteur", "Marque", "Code"])
+        c.append([7310007, "5548 TBF", "IMM", "L200", "1847"])
+        c.append(["TOTAL CARTES : 1"])
+        flux = io.BytesIO(); wb.save(flux)
+        r = self.client.post("/import-export/", {"fichier": SimpleUploadedFile("passation.xlsx", flux.getvalue())})
+        self.assertContains(r, "Reconnue comme : Prestataires")
+        self.assertContains(r, "Reconnue comme : Cartes carburant")
+        self.assertNotContains(r, "1847")  # le code secret n'est jamais lu
+        lot = r.context["lot"]
+        self.client.post("/import-export/", {"lot": lot.pk, "etape": "importer", "importer:COLLABORATEURS": "1",
+                                             "importer:CARTE ET CODE": "1"})
+        total = Prestataire.objects.get(nom="TOTAL")
+        self.assertIn("FANILO", total.contacts); self.assertIn("MAMITIANA", total.contacts)
+        self.assertEqual(Prestataire.objects.get(nom="CAR ELEMENT").type_prestation, "pieces")
+        carte = CarteCarburant.objects.get(numero="7310007")
+        self.assertEqual(carte.societe.sigle, "IMM"); self.assertEqual(carte.vehicule, None)
+        self.assertNotIn("1847", str(carte.__dict__))
+        r = self.client.get("/import-export/tout/")
+        self.assertIn("Cartes carburant", load_workbook(io.BytesIO(r.content)).sheetnames)
+
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})
         self.assertEqual(r.status_code, 302)

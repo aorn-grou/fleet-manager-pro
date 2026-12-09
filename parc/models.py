@@ -59,7 +59,8 @@ class Vehicule(Horodatage):
     ]
     ETATS = [("bon", "Bon"), ("moyen", "Moyen"), ("mauvais", "Mauvais")]
 
-    code = models.CharField("identifiant", max_length=20, unique=True)
+    code = models.CharField("identifiant", max_length=20, unique=True, blank=True,
+                            help_text="Laissé vide : créé automatiquement à partir de l'immatriculation.")
     photo = models.ImageField(upload_to="vehicules/", blank=True)
     marque = models.CharField(max_length=60)
     modele = models.CharField("modèle", max_length=60)
@@ -131,6 +132,13 @@ class Vehicule(Horodatage):
     def save(self, *args, **kwargs):
         if self._state.adding and not self.km_actuel:
             self.km_actuel = self.km_initial
+        if not self.code:
+            base = "".join(ch for ch in (self.immatriculation or "VEH").upper() if ch.isalnum())[:16] or "VEH"
+            code, n = base, 1
+            while Vehicule.objects.filter(code=code).exclude(pk=self.pk).exists():
+                n += 1
+                code = f"{base[:16]}-{n}"
+            self.code = code
         super().save(*args, **kwargs)
 
     @property
@@ -148,7 +156,8 @@ class Chauffeur(Horodatage):
         ("conge", "En congé"), ("absent", "Absent"), ("suspendu", "Suspendu"), ("archive", "Archivé"),
     ]
 
-    matricule = models.CharField(max_length=20, unique=True)
+    matricule = models.CharField(max_length=20, unique=True, blank=True,
+                                 help_text="Laissé vide : numéro attribué automatiquement (CH-0001…).")
     nom = models.CharField(max_length=80)
     prenom = models.CharField("prénom", max_length=80, blank=True)
     photo = models.ImageField(upload_to="chauffeurs/", blank=True)
@@ -156,7 +165,8 @@ class Chauffeur(Horodatage):
     telephone = models.CharField("téléphone", max_length=40, blank=True)
     adresse = models.TextField(blank=True)
     date_recrutement = models.DateField(null=True, blank=True)
-    numero_permis = models.CharField("numéro du permis", max_length=40, unique=True)
+    numero_permis = models.CharField("numéro du permis", max_length=40, unique=True, null=True, blank=True,
+                                     help_text="À compléter dès que possible.")
     categories_permis = models.ManyToManyField(CategoriePermis, verbose_name="catégories du permis", blank=True)
     date_delivrance_permis = models.DateField("date de délivrance", null=True, blank=True)
     date_expiration_permis = models.DateField("date d'expiration du permis", null=True, blank=True)
@@ -177,6 +187,16 @@ class Chauffeur(Horodatage):
 
     def __str__(self):
         return f"{self.nom} {self.prenom}".strip() + f" ({self.matricule})"
+
+    def save(self, *args, **kwargs):
+        if not self.numero_permis:
+            self.numero_permis = None  # plusieurs chauffeurs peuvent être « à compléter »
+        if not self.matricule:
+            n = Chauffeur.objects.count() + 1
+            while Chauffeur.objects.filter(matricule=f"CH-{n:04d}").exists():
+                n += 1
+            self.matricule = f"CH-{n:04d}"
+        super().save(*args, **kwargs)
 
     @property
     def permis_valide(self):
