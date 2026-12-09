@@ -2,6 +2,7 @@
 {% block contenu %}
 <div class="fil"><a href="{% url 'liste' module.cle %}">{{ module.titre }}</a><i data-lucide="chevron-right" style="width:14px"></i><span>{% if obj %}{{ obj }}{% else %}Nouveau{% endif %}</span></div>
 <div class="entete"><div><h1>{{ titre }}</h1><p>Les champs marqués <span style="color:var(--rouge)">*</span> sont obligatoires. Les calculs (montants, distances, notes) sont faits automatiquement.</p></div></div>
+{% if module.cle == "demandes" and not obj %}<a class="encart info wa-bandeau" href="{% url 'whatsapp' %}" style="display:flex;margin-bottom:14px;text-decoration:none"><i data-lucide="message-circle"></i><div><b>La demande est arrivée par WhatsApp ?</b> Cliquez ici, collez le message : ce formulaire se remplira tout seul.</div></a>{% endif %}
 <form method="post" enctype="multipart/form-data" class="carte anti-double" novalidate>{% csrf_token %}
   {% if form.non_field_errors %}<div class="carte-corps"><div class="encart attention"><i data-lucide="circle-alert"></i><div>{{ form.non_field_errors|join:" " }}</div></div></div>{% endif %}
   <div class="carte-corps"><div class="form-grille">{% for f in form %}{% include "interface/_champ.html" %}{% endfor %}</div></div>

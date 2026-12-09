@@ -97,6 +97,7 @@ def annuler_demande(request, d):
             r.observations = (r.observations + "\n" if r.observations else "") + f"Annulée : {motif}"
             r.save()
         _statut(d, "annulee", request.user, motif)
+        d.factures.filter(statut="brouillon").update(statut="annulee")
     _notifier([d.demandeur], f"Demande {d.numero} annulée", motif, f"/m/demandes/{d.pk}/", "attention")
     return "Demande annulée : la voiture et le chauffeur sont de nouveau libres."
 
@@ -122,35 +123,80 @@ def annuler_reservation(request, r):
 def _facturable(d):
     dep = getattr(d, "deplacement", None)
     return (d.statut in ("retour", "validee") and dep is not None and dep.cout is not None
-            and not d.factures.exclude(statut="annulee").exists())
+            and not d.factures.exclude(statut__in=["annulee", "brouillon"]).exists())
 
 
-def facturer_course(d, utilisateur):
-    """Crée la facture (brouillon) d'une course terminée. Lève ValidationError avec la raison si c'est impossible."""
-    from finances.models import Facture, LigneFacture
+def _lignes_reelles(f, d, dep):
+    from finances.models import LigneFacture
 
-    if d.factures.exclude(statut="annulee").exists():
-        raise ValidationError(f"La demande {d.numero} a déjà une facture.")
-    dep = getattr(d, "deplacement", None)
-    if dep is None or dep.cout is None:
-        raise ValidationError(f"Demande {d.numero} : le retour (kilométrage) n'est pas encore enregistré.")
+    f.lignes.all().delete()
+    LigneFacture.objects.create(facture=f, deplacement=dep, quantite=dep.distance_reelle, prix_unitaire=dep.tarif_km_applique,
+                                description=f"Déplacement {d.trajet} du {localtime(dep.depart_reel):%d/%m/%Y}, "
+                                            f"véhicule {dep.vehicule.immatriculation} (kilomètres parcourus)")
+    if dep.frais_supplementaires:
+        LigneFacture.objects.create(facture=f, quantite=1, prix_unitaire=dep.frais_supplementaires,
+                                    description="Frais supplémentaires du déplacement")
+
+
+def _peut_facturer(d):
     if not d.societe_id:
         raise ValidationError(f"Demande {d.numero} : indiquez d'abord « au nom de la société » (Modifier la demande).")
     if not d.societe_facturee_id and not d.client_id:
         raise ValidationError(f"Demande {d.numero} : indiquez d'abord la société facturée ou le client externe (Modifier la demande).")
+
+
+def facture_estimee(d, utilisateur):
+    """Dès l'enregistrement de la demande : facture en brouillon, avec le montant estimé (mise à jour au retour)."""
+    from finances.models import Facture, LigneFacture
+
+    if d.statut in ("annulee", "refusee") or d.factures.exclude(statut="annulee").exists():
+        return None
+    try:
+        _peut_facturer(d)
+    except ValidationError:
+        return None
+    tarif = d.tarif_km if d.tarif_km is not None else (d.vehicule_demande.tarif_applicable if d.vehicule_demande_id else 0)
     with transaction.atomic():
         f = Facture.objects.create(societe_emettrice=d.societe, societe_cliente=d.societe_facturee, client=d.client,
                                    departement=d.departement, demande=d, cree_par=utilisateur,
-                                   observations=f"Demande {d.numero} — {d.trajet}")
-        LigneFacture.objects.create(facture=f, deplacement=dep, quantite=dep.distance_reelle, prix_unitaire=dep.tarif_km_applique,
-                                    description=f"Déplacement {d.trajet} du {localtime(dep.depart_reel):%d/%m/%Y}, "
-                                                f"véhicule {dep.vehicule.immatriculation} (kilomètres parcourus)")
-        if dep.frais_supplementaires:
-            LigneFacture.objects.create(facture=f, quantite=1, prix_unitaire=dep.frais_supplementaires,
-                                        description="Frais supplémentaires du déplacement")
+                                   observations=f"Demande {d.numero} — {d.trajet}. Montant estimé : il sera remplacé par les "
+                                                "kilomètres réels au retour de la course.")
+        LigneFacture.objects.create(facture=f, quantite=d.distance_estimee or 0, prix_unitaire=tarif or 0,
+                                    description=f"Course {d.trajet} du {localtime(d.depart_prevu):%d/%m/%Y} — estimation "
+                                                "(mise à jour automatique au retour)")
         f.recalculer()
         f.save()
-        JournalActivite.ecrire("creation", f, utilisateur, module="finances", motif=f"Facture préparée depuis {d.numero}")
+        JournalActivite.ecrire("creation", f, utilisateur, module="finances", motif=f"Facture préparée dès la demande {d.numero}")
+    return f
+
+
+def facturer_course(d, utilisateur):
+    """Facture d'une course terminée : met à jour la facture brouillon de la demande avec les km réels, ou la crée."""
+    from finances.models import Facture
+
+    brouillon = d.factures.filter(statut="brouillon").order_by("-pk").first()
+    if not brouillon and d.factures.exclude(statut="annulee").exists():
+        raise ValidationError(f"La demande {d.numero} a déjà une facture validée.")
+    dep = getattr(d, "deplacement", None)
+    if dep is None or dep.cout is None:
+        raise ValidationError(f"Demande {d.numero} : le retour (kilométrage) n'est pas encore enregistré.")
+    _peut_facturer(d)
+    with transaction.atomic():
+        if brouillon:
+            f = brouillon
+            f.societe_emettrice, f.societe_cliente, f.client = d.societe, d.societe_facturee, d.client
+            f.observations = f"Demande {d.numero} — {d.trajet}"
+            motif = f"Facture mise à jour avec les km réels ({d.numero})"
+        else:
+            f = Facture.objects.create(societe_emettrice=d.societe, societe_cliente=d.societe_facturee, client=d.client,
+                                       departement=d.departement, demande=d, cree_par=utilisateur,
+                                       observations=f"Demande {d.numero} — {d.trajet}")
+            motif = f"Facture préparée depuis {d.numero}"
+        f.save()
+        _lignes_reelles(f, d, dep)
+        f.recalculer()
+        f.save()
+        JournalActivite.ecrire("modification" if brouillon else "creation", f, utilisateur, module="finances", motif=motif)
     return f
 
 

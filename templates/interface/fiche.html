@@ -22,6 +22,21 @@
 {% if avertissements %}<div class="encart attention"><i data-lucide="triangle-alert"></i><div><b>À vérifier</b><ul style="margin:6px 0 0;padding-left:18px">{% for a in avertissements %}<li>{{ a }}</li>{% endfor %}</ul></div></div>{% endif %}
 {% if anomalies %}<div class="encart attention"><i data-lucide="triangle-alert"></i><div><b>Anomalies à vérifier avant validation</b><ul style="margin:6px 0 0;padding-left:18px">{% for a in anomalies %}<li>{{ a }}</li>{% endfor %}</ul></div></div>{% endif %}
 {% if obj.calcul_explique %}<div class="encart info"><i data-lucide="sparkles"></i><div><b>Proposition automatique</b> — {{ obj.calcul_explique }}</div></div>{% endif %}
+{% if course %}
+<div class="carte suivi-course" style="margin-bottom:16px"><div class="carte-tete"><h2><i data-lucide="route"></i>Suivi de la course</h2>
+  {% if course.annulee %}<span class="badge badge-rouge">Course annulée</span>{% endif %}</div>
+  <div class="carte-corps">
+    <ol class="sc-etapes">{% for lib, ic, faite, actuelle in course.etapes %}<li class="{% if faite %}faite{% elif actuelle %}actuelle{% endif %}"><span><i data-lucide="{% if faite %}check{% else %}{{ ic }}{% endif %}"></i></span>{{ lib }}</li>{% endfor %}</ol>
+    <div class="sc-actions">
+      {% if course.bouton %}<a class="btn btn-primaire sc-gros" href="{{ course.bouton.1 }}"><i data-lucide="{{ course.bouton.2 }}"></i>{{ course.bouton.0 }}</a>{% endif %}
+      {% if course.facture %}<a class="btn btn-excel sc-gros" href="{% url 'fiche' 'factures' course.facture.pk %}"><i data-lucide="receipt"></i>Voir la facture
+        {% if course.facture.numero %}{{ course.facture.numero }}{% else %}(brouillon){% endif %} · {{ course.facture.total|floatformat:0 }} Ar</a>
+      {% elif not course.annulee %}<span class="sc-note"><i data-lucide="info"></i>Pas encore de facture : remplissez « Au nom de la société » et « Société facturée » (bouton Modifier), elle se créera toute seule.</span>{% endif %}
+    </div>
+    {% if course.facture and course.facture.statut == "brouillon" %}<p class="sc-note"><i data-lucide="info"></i>{% if course.deplacement and course.deplacement.km_retour %}Facture calculée avec les km réels : vérifiez-la puis cliquez sur « Valider et numéroter ».{% else %}Montant estimé pour l'instant : il sera remplacé automatiquement par les km réels quand vous enregistrerez le retour.{% endif %}</p>{% endif %}
+  </div>
+</div>
+{% endif %}
 <div class="grille g-21">
   <div class="grille" style="align-content:start">
     <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-text"></i>Informations</h2></div>

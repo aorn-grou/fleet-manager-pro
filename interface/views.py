@@ -161,6 +161,7 @@ def fiche(request, cle, pk):
         "anomalies": getattr(obj, "anomalies", None),
         "avertissements": obj.avertissements() if hasattr(obj, "avertissements") else None,
         "supprimable": modifiable and request.user.has_perm(module.perm("delete")),
+        "course": _etat_course(module, obj),
     })
 
 
@@ -182,6 +183,14 @@ def _resume_erreurs(form, jeux=()):
     return " · ".join(lignes[:2]) + (f" (et {reste} autre{'s' if reste > 1 else ''} erreur{'s' if reste > 1 else ''} en rouge)" if reste > 0 else "")
 
 
+def _etat_course(module, obj):
+    if module.cle != "demandes":
+        return None
+    from .course import etat_course
+
+    return etat_course(obj)
+
+
 def _facture_auto(request, obj):
     """Au retour d'une course, la facture se prépare toute seule (brouillon à vérifier puis valider)."""
     from core.models import Parametre
@@ -192,14 +201,15 @@ def _facture_auto(request, obj):
     if not Parametre.get("facturation_automatique", True) or not request.user.has_perm("finances.add_facture"):
         return None
     d = obj.demande
-    if d.factures.exclude(statut="annulee").exists():
+    if d.factures.exclude(statut__in=["annulee", "brouillon"]).exists():
         return None
+    deja = d.factures.filter(statut="brouillon").exists()
     try:
         f = actions_metier.facturer_course(d, request.user)
     except ValidationError as e:
         messages.warning(request, "Facture automatique pas encore faite : " + " ".join(e.messages))
         return None
-    messages.success(request, f"Facture préparée automatiquement pour la course {d.numero} ({f.total:,.0f} Ar) : "
+    messages.success(request, f"Facture {'mise à jour avec les km réels' if deja else 'préparée automatiquement'} pour la course {d.numero} ({f.total:,.0f} Ar) : "
                               "vérifiez-la puis cliquez sur « Valider et numéroter ».".replace(",", " "))
     return f
 
@@ -216,7 +226,9 @@ def factures_automatiques(request):
     demandes = DemandeDeplacement.objects.filter(statut__in=["retour", "validee"], deplacement__cout__isnull=False)
     for d in demandes.distinct():
         if d.factures.exclude(statut="annulee").exists():
-            continue
+            brouillon = d.factures.filter(statut="brouillon").first()
+            if not brouillon or brouillon.lignes.filter(deplacement__isnull=False).exists():
+                continue
         try:
             faites.append(actions_metier.facturer_course(d, request.user))
         except ValidationError as e:
@@ -313,6 +325,14 @@ def editer(request, cle, pk=None):
                     messages.info(request, m)
                 for alerte in getattr(nouvel, "avertissements", lambda: [])():
                     messages.warning(request, alerte)
+                if module.cle == "demandes" and request.user.has_perm("finances.add_facture"):
+                    fe = actions_metier.facture_estimee(nouvel, request.user)
+                    if fe:
+                        messages.info(request, f"Facture déjà préparée en brouillon ({fe.total:,.0f} Ar estimés) : elle se mettra à jour "
+                                               "toute seule avec les km réels au retour. Voir le cadre « Suivi de la course ».".replace(",", " "))
+                    elif not nouvel.societe_id or not (nouvel.societe_facturee_id or nouvel.client_id):
+                        messages.warning(request, "Pour que la facture se prépare toute seule, remplissez « Au nom de la société » "
+                                                  "et « Société facturée » (ou « Client externe »).")
                 facture = _facture_auto(request, nouvel)
                 if facture:
                     return redirect("fiche", cle="factures", pk=facture.pk)

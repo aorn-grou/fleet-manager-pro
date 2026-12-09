@@ -6,7 +6,9 @@
   <div class="resume"><div class="ia"><i data-lucide="sparkles"></i></div><div><b>Résumé intelligent</b>
     <p>{% if d.resume %}{{ d.resume|join:" " }}{% else %}Aucune donnée enregistrée pour l'instant. Suivez les étapes de démarrage ci-dessous pour configurer votre parc : les chiffres et les graphiques apparaîtront automatiquement.{% endif %}</p></div></div>
   <div class="rapides">
-    {% if perms.deplacements.add_demandedeplacement %}<a href="/m/demandes/nouveau/"><i data-lucide="plus"></i>Demande de déplacement</a>{% endif %}
+    {% if perms.deplacements.add_demandedeplacement %}<a href="/m/demandes/nouveau/"><i data-lucide="plus"></i>Demande de déplacement</a>
+    <a href="/whatsapp/"><i data-lucide="message-circle"></i>Demande depuis WhatsApp</a>{% endif %}
+    {% if perms.finances.view_facture %}<a href="/m/factures/"><i data-lucide="receipt"></i>Facturation</a>{% endif %}
     {% if perms.carburant.add_ravitaillement %}<a href="/m/ravitaillements/nouveau/"><i data-lucide="fuel"></i>Ravitaillement</a>{% endif %}
     {% if perms.parc.add_vehicule %}<a href="/m/vehicules/nouveau/"><i data-lucide="car"></i>Véhicule</a>{% endif %}
     {% if perms.parc.add_chauffeur %}<a href="/m/chauffeurs/nouveau/"><i data-lucide="user-plus"></i>Chauffeur</a>{% endif %}

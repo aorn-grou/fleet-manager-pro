@@ -575,7 +575,8 @@ class DemandesClient(Interface):
         f = _facture_auto(req, dep)
         self.assertIsNotNone(f)
         self.assertEqual((f.statut, f.societe_emettrice, f.societe_cliente, f.demande), ("brouillon", imm, mmt, d))
-        self.assertIsNone(_facture_auto(req, dep))          # pas de doublon
+        self.assertEqual(_facture_auto(req, dep), f)          # mise à jour, pas de doublon
+        self.assertEqual(Facture.objects.filter(demande=d).count(), 1)
         d2, dep2 = course(societe=imm)                      # société facturée manquante
         self.assertIsNone(_facture_auto(req, dep2))
         self.assertTrue(any("société facturée" in str(m) for m in req._messages))
@@ -585,3 +586,46 @@ class DemandesClient(Interface):
         self.assertContains(r, "1 facture(s) préparée(s) automatiquement")
         self.assertEqual(Facture.objects.filter(demande=d2).count(), 1)
         self.assertContains(self.client.get("/m/factures/"), "Facturer les courses terminées")
+
+
+class CourseDeBoutEnBout(Interface):
+    def test_facture_des_la_demande_puis_depart_retour(self):
+        from core.models import Societe
+        from deplacements.models import Deplacement
+        from finances.models import Facture
+        from parc.models import Chauffeur
+
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMM")
+        mmt = Societe.objects.create(nom="Madagascar Medical Technology", sigle="MMTX")
+        c = Chauffeur.objects.create(matricule="C7", nom="Rakoto", numero_permis="P7", societe=imm)
+        t = timezone.now() + timedelta(days=1)
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=8),
+                                              lieu_depart="Tana", destination="Antsirabe", motif="Mission", distance_estimee=170,
+                                              vehicule_demande=self.v, chauffeur=c, societe=imm, societe_facturee=mmt, statut="approuvee")
+        from interface.actions import facture_estimee
+        fe = facture_estimee(d, self.admin)
+        self.assertEqual((fe.statut, fe.total), ("brouillon", Decimal("850000")))
+        page = self.client.get(f"/m/demandes/{d.pk}/")
+        self.assertContains(page, "Suivi de la course")
+        self.assertContains(page, "Enregistrer le départ")
+        self.assertContains(page, "Voir la facture")
+        r = self.client.post(f"/demandes/{d.pk}/depart/", {"depart_reel": t.strftime("%Y-%m-%dT%H:%M"), "km_depart": "1000"})
+        self.assertRedirects(r, f"/m/demandes/{d.pk}/", fetch_redirect_response=False)
+        self.assertContains(self.client.get(f"/m/demandes/{d.pk}/"), "Enregistrer le retour (km)")
+        r = self.client.post(f"/demandes/{d.pk}/retour/", {"retour_reel": (t + timedelta(hours=7)).strftime("%Y-%m-%dT%H:%M"),
+                                                           "km_retour": "900"})
+        self.assertContains(r, "inférieur")                       # km retour < km départ : refusé, en rouge
+        r = self.client.post(f"/demandes/{d.pk}/retour/", {"retour_reel": (t + timedelta(hours=7)).strftime("%Y-%m-%dT%H:%M"),
+                                                           "km_retour": "1180", "frais_supplementaires": "20000"})
+        fe.refresh_from_db()
+        self.assertRedirects(r, f"/m/factures/{fe.pk}/", fetch_redirect_response=False)
+        self.assertEqual(Facture.objects.filter(demande=d).count(), 1)
+        self.assertEqual(fe.total, Decimal("920000"))             # 180 km × 5 000 + 20 000 de frais
+        self.assertTrue(fe.lignes.filter(deplacement__isnull=False).exists())
+        self.assertEqual(Deplacement.objects.get(demande=d).statut, "retour")
+
+    def test_raccourcis_whatsapp_et_facturation(self):
+        self.assertContains(self.client.get("/"), "Demande depuis WhatsApp")
+        self.assertContains(self.client.get("/"), "/m/factures/")
+        self.assertContains(self.client.get("/m/demandes/nouveau/"), "La demande est arrivée par WhatsApp")
+        self.assertContains(self.client.get("/m/demandes/"), "Créer depuis WhatsApp")
