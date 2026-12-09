@@ -162,7 +162,22 @@ def donnees(user):
         ("Enregistrer une carte carburant", "/m/cartes/nouveau/", CarteCarburant.objects.exists()),
         ("Créer les comptes de l'équipe", "/utilisateurs/", _plusieurs_utilisateurs()),
     ]
-    return {"kpi": kpi, "depenses": depenses, "statuts": statuts, "conso": conso, "soldes": soldes,
+    facturation = None
+    if user.has_perm("finances.view_facture"):
+        actives = Facture.objects.exclude(statut="annulee")
+        brouillons = actives.filter(statut="brouillon")
+        factures_mois = actives.exclude(statut="brouillon").filter(date__gte=debut_mois)
+        facturation = {
+            "brouillons": brouillons.count(), "montant_brouillons": ar(brouillons.aggregate(s=Sum("total"))["s"] or 0),
+            "impayees": impayees.count(), "reste": ar(reste),
+            "mois": ar(factures_mois.aggregate(s=Sum("total"))["s"] or 0), "nb_mois": factures_mois.count(),
+            "dernieres": list(actives.select_related("societe_emettrice", "societe_cliente", "client", "demande")
+                              .order_by("-modifie_le")[:6]),
+        }
+        if brouillons.exists():
+            alertes.insert(0, ("orange", "receipt", f"{brouillons.count()} facture{'s' if brouillons.count() > 1 else ''} à valider",
+                               "Préparées automatiquement : vérifiez puis « Valider et numéroter »", "/m/factures/?statut=brouillon"))
+    return {"kpi": kpi, "facturation": facturation, "depenses": depenses, "statuts": statuts, "conso": conso, "soldes": soldes,
             "alertes": alertes[:10], "resume": phrases, "activite": activite,
             "demarrage": demarrage, "demarrage_fait": sum(1 for d in demarrage if d[2]),
             "a_des_donnees": nb_v > 0}

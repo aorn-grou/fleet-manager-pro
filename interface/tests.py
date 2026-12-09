@@ -648,3 +648,22 @@ class FactureAncienneDemande(Interface):
         self.assertContains(page, "Voir la facture")
         self.client.get(f"/m/demandes/{d.pk}/")
         self.assertEqual(Facture.objects.filter(demande=d).count(), 1)
+
+
+class FacturesTableauDeBord(Interface):
+    def test_factures_visibles_sur_le_tableau_de_bord(self):
+        from core.models import Societe
+        from interface.actions import facture_estimee
+
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMMD")
+        t = timezone.now() + timedelta(days=1)
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=7),
+                                              lieu_depart="Anjanahary", destination="IMM Anosy", motif="EEG", distance_estimee=12,
+                                              tarif_km=4000, vehicule_demande=self.v, societe=imm, societe_facturee=imm, statut="reservee")
+        facture_estimee(d, self.admin)
+        page = self.client.get("/")
+        self.assertContains(page, "Facturation")
+        self.assertContains(page, d.numero)
+        self.assertContains(page, "Brouillon n°")
+        self.assertContains(page, "à valider")
+        self.assertContains(page, "1 facture à valider")

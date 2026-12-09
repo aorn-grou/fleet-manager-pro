@@ -26,6 +26,29 @@
   {% endfor %}
 </div>
 
+{% if d.facturation %}{% with f=d.facturation %}
+<div class="carte" style="margin-bottom:18px"><div class="carte-tete"><h2><i data-lucide="receipt"></i>Facturation</h2>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% if perms.finances.add_facture %}<form method="post" action="/factures/automatiques/" class="anti-double" style="display:inline">{% csrf_token %}<button class="btn btn-wa" type="submit"><i data-lucide="wand-sparkles"></i>Facturer les courses terminées</button></form>{% endif %}
+    <a class="btn btn-primaire" href="/m/factures/"><i data-lucide="arrow-right"></i>Toutes les factures</a></div></div>
+  <div class="carte-corps">
+    <div class="fac-resume">
+      <a href="/m/factures/?statut=brouillon" class="fac-chiffre orange"><b>{{ f.brouillons }}</b><span>à valider</span><small>{{ f.montant_brouillons }}</small></a>
+      <a href="/m/factures/?statut=non_payee" class="fac-chiffre rouge"><b>{{ f.impayees }}</b><span>non payées</span><small>{{ f.reste }} à encaisser</small></a>
+      <a href="/m/factures/" class="fac-chiffre vert"><b>{{ f.nb_mois }}</b><span>validées ce mois</span><small>{{ f.mois }}</small></a>
+    </div>
+    {% if f.dernieres %}<div class="table-zone"><table class="tab"><thead><tr><th>Facture</th><th>Course</th><th>Émise par</th><th>Facturée à</th><th style="text-align:right">Montant</th><th>Statut</th></tr></thead><tbody>
+    {% for x in f.dernieres %}<tr onclick="location.href='/m/factures/{{ x.pk }}/'">
+      <td><b>{% if x.numero %}{{ x.numero }}{% else %}Brouillon n°{{ x.pk }}{% endif %}</b><br><small style="color:var(--doux)">{{ x.date|date:"d/m/Y" }}</small></td>
+      <td>{% if x.demande %}{{ x.demande.numero }}{% else %}—{% endif %}</td>
+      <td>{{ x.societe_emettrice.sigle|default:"—" }}</td><td>{% if x.societe_cliente %}{{ x.societe_cliente.sigle }}{% elif x.client %}{{ x.client }}{% else %}—{% endif %}</td>
+      <td style="text-align:right;white-space:nowrap"><b>{{ x.total|floatformat:0 }} Ar</b></td>
+      <td><span class="badge {% if x.statut == 'brouillon' %}badge-orange{% elif x.statut == 'payee' %}badge-vert{% elif x.statut == 'partielle' %}badge-cyan{% else %}badge-rouge{% endif %}">{{ x.get_statut_display }}</span></td>
+    </tr>{% endfor %}</tbody></table></div>
+    {% else %}<div class="vide-etat"><div class="ico-v"><i data-lucide="receipt"></i></div><b>Aucune facture pour l'instant</b>Elles apparaîtront ici dès qu'une demande avec « Société facturée » sera enregistrée.</div>{% endif %}
+  </div></div>
+{% endwith %}{% endif %}
+
 {% if d.demarrage_fait < 6 %}
 <div class="grille g-12" style="margin-bottom:18px">
   <div class="carte"><div class="carte-tete"><h2><i data-lucide="rocket"></i>Démarrage</h2><span class="badge badge-bleu">{{ d.demarrage_fait }}/6</span></div>
