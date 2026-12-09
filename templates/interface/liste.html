@@ -6,6 +6,7 @@
     <a class="btn btn-excel" href="{% url 'exporter' module.cle %}{% if params %}?{{ params }}{% endif %}" title="Télécharger cette liste (avec vos filtres) en Excel"><i data-lucide="file-down"></i>Exporter Excel</a>
     <a class="btn btn-pdf" href="{% url 'exporter_pdf' module.cle %}{% if params %}?{{ params }}{% endif %}" title="Télécharger cette liste (avec vos filtres) en PDF, prête à imprimer"><i data-lucide="file-text"></i>Exporter PDF</a>
     {% if peut_ajouter %}<a class="btn btn-excel" href="{% url 'importer' module.cle %}" title="Ajouter plusieurs éléments d'un coup depuis un fichier Excel"><i data-lucide="file-up"></i>Importer Excel / PDF</a>
+    {% if module.cle == "demandes" %}<a class="btn btn-wa" href="{% url 'whatsapp' %}" title="Collez un message WhatsApp : la demande se remplit toute seule"><i data-lucide="message-circle"></i>Créer depuis WhatsApp</a>{% endif %}
     {% if module.cle == "vehicules" %}<a class="btn" href="{% url 'nouveau' 'motos' %}" title="Ajouter une moto : le type « Moto » et 2 places sont déjà remplis"><i data-lucide="bike"></i>Ajouter une moto</a>{% endif %}
     <a class="btn btn-primaire" href="{% url 'nouveau' module.cle %}"><i data-lucide="plus"></i>{% if module.cle == "motos" %}Ajouter une moto{% else %}Ajouter{% endif %}</a>{% endif %}
   </div>

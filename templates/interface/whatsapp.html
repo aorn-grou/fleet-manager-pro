@@ -1,0 +1,22 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' 'demandes' %}">Demandes de déplacement</a><i data-lucide="chevron-right" style="width:14px"></i><span>Créer depuis WhatsApp</span></div>
+<div class="entete"><div><h1>Créer une demande depuis WhatsApp</h1>
+  <p>Collez le message reçu : le logiciel remplit la demande tout seul. Vous vérifiez, puis vous enregistrez.</p></div></div>
+<div class="carte"><div class="carte-corps" style="display:grid;gap:16px">
+  <div class="encart info"><i data-lucide="info"></i><div>
+    <b>1.</b> Sur WhatsApp, appuyez longuement sur le message, puis <b>Copier</b>.<br>
+    <b>2.</b> Collez-le ci-dessous (Ctrl+V) et cliquez sur <b>Remplir la demande</b>.<br>
+    <b>3.</b> Le formulaire s'ouvre déjà rempli : complétez ce qui manque et cliquez sur <b>Enregistrer</b>.<br>
+    <small>Le logiciel comprend : date (demain, lundi, 12/12…), heure (8h, 14h30…), trajet (Tana → Antsirabe, de … à …), nombre de personnes, société (IMM, AROVY…), véhicule, chauffeur, « urgent », retour. Quelques mots malgaches aussi (rahampitso, olona, maika…).</small></div></div>
+  <form method="post" class="anti-double" style="display:grid;gap:14px">{% csrf_token %}
+    <div><label for="wa-message"><b>Message WhatsApp</b> <span style="color:#dc2626">*</span></label>
+      <textarea id="wa-message" name="message" class="inp wa-zone" required placeholder="Exemple : Bonjour, demain 8h Tana → Antsirabe, 3 personnes pour AROVY, retour le soir. Merci">{{ message }}</textarea></div>
+    <div style="max-width:420px"><label for="wa-exp">Envoyé par (facultatif)</label>
+      <input id="wa-exp" class="inp" name="expediteur" type="text" placeholder="Nom ou numéro WhatsApp, ex. Hery 034 12 345 67"></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn btn-primaire" type="submit"><i data-lucide="wand-sparkles"></i>Remplir la demande</button>
+      <a class="btn" href="{% url 'liste' 'demandes' %}"><i data-lucide="x"></i>Annuler</a></div>
+  </form>
+</div></div>
+{% endblock %}

@@ -191,6 +191,10 @@ def editer(request, cle, pk=None):
                 initial[champ] = request.user.pk
         if module.cle == "motos":
             initial.update(_valeurs_moto())
+        if module.cle == "demandes" and request.method == "GET" and request.GET.get("whatsapp"):
+            from .whatsapp import CLE_SESSION
+
+            initial.update(request.session.pop(CLE_SESSION, {}))
     form = styliser(Form(request.POST or None, request.FILES or None, instance=obj, initial=initial))
     jeux = []
     for i, (t, FS) in enumerate(jeux_de_lignes(module)):

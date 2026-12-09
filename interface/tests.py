@@ -334,3 +334,42 @@ class Societes(Interface):
         r = self.client.post("/m/factures/nouveau/", {"date": "2026-12-04", "remise": "0", "l0-TOTAL_FORMS": "0",
                                                        "l0-INITIAL_FORMS": "0", "l0-MIN_NUM_FORMS": "0", "l0-MAX_NUM_FORMS": "1000"})
         self.assertContains(r, "Choisissez la société facturée")
+
+
+class WhatsApp(Interface):
+    def test_analyse_message_whatsapp(self):
+        import datetime as dt
+
+        from django.utils import timezone
+
+        from core.models import Societe
+        from interface.whatsapp import analyser
+
+        Societe.objects.get_or_create(sigle="AROVY", defaults={"nom": "AROVY Healthcare"})
+        lundi = timezone.make_aware(dt.datetime(2026, 12, 7, 10, 0))
+        init, compris, manque = analyser("Bonjour, demain 8h Tana → Antsirabe, 3 personnes pour AROVY, retour 17h. Merci", lundi)
+        self.assertEqual(init["lieu_depart"], "Antananarivo")
+        self.assertEqual(init["destination"], "Antsirabe")
+        self.assertEqual(init["depart_prevu"], "2026-12-08T08:00")
+        self.assertEqual(init["retour_prevu"], "2026-12-08T17:00")
+        self.assertEqual(init["nb_passagers"], 3)
+        self.assertEqual(Societe.objects.get(pk=init["societe"]).sigle, "AROVY")
+        self.assertEqual(manque, [])
+        init, _, _ = analyser("URGENT rahampitso 14h30 de Ivato à Toamasina avec le Hilux 1234 TBA, 2 olona, 3 jours", lundi)
+        self.assertEqual((init["lieu_depart"], init["destination"]), ("Ivato", "Toamasina"))
+        self.assertEqual(init["type_course"], "urgence")
+        self.assertEqual(init["depart_prevu"], "2026-12-08T14:30")
+        self.assertEqual(init["retour_prevu"], "2026-12-11T17:00")
+        self.assertEqual(init["vehicule_demande"], self.v.pk)
+        self.assertEqual(init["nb_passagers"], 2)
+        init, _, _ = analyser("Le 15/12 vers Mahajanga, départ de Tana à 6h", lundi)
+        self.assertEqual((init["lieu_depart"], init["destination"], init["depart_prevu"]), ("Antananarivo", "Mahajanga", "2026-12-15T06:00"))
+        _, _, manque = analyser("bonjour il me faut une voiture", lundi)
+        self.assertIn("la destination", manque)
+
+    def test_page_whatsapp_remplit_le_formulaire(self):
+        self.assertContains(self.client.get("/m/demandes/"), "Créer depuis WhatsApp")
+        r = self.client.post("/whatsapp/", {"message": "demain 9h Tana -> Antsirabe 4 personnes", "expediteur": "Hery"}, follow=True)
+        self.assertContains(r, 'value="Antsirabe"')
+        self.assertContains(r, "Compris dans le message")
+        self.assertContains(r, "Envoyé par : Hery")
