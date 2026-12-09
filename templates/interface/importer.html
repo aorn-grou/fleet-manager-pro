@@ -12,7 +12,7 @@
     <b>3.</b> Choisissez le fichier ci-dessous : le logiciel vérifie tout et vous montre le résultat avant d'importer.</div></div>
   <div><a class="btn btn-excel" href="{% url 'modele_excel' module.cle %}"><i data-lucide="file-spreadsheet"></i>Télécharger le modèle Excel</a></div>
   <form method="post" enctype="multipart/form-data" class="anti-double" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">{% csrf_token %}
-    <input type="file" name="fichier" accept=".xlsx,.xlsm" required class="fichier">
+    <input type="file" name="fichier" accept=".xlsx,.xlsm,.pdf" required class="fichier">
     <button class="btn btn-primaire" type="submit"><i data-lucide="scan-search"></i>Vérifier le fichier</button>
   </form>
 </div></div>

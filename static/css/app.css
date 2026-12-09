@@ -101,6 +101,7 @@ body.replie .principal{margin-left:80px}
 .btn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:11px;border:1px solid var(--bord);background:var(--surface);color:var(--texte);font:600 14px var(--police);cursor:pointer;white-space:nowrap;transition:transform .08s,box-shadow .15s,background .15s}
 .btn:hover{background:var(--surface-2);box-shadow:var(--ombre)}
 .btn:active{transform:translateY(1px)}
+.btn-pdf{color:#B91C1C;border-color:#FECACA;background:#FEF2F2}.btn-pdf:hover{background:#FEE2E2;border-color:#F87171;transform:translateY(-1px)}[data-theme="dark"] .btn-pdf{background:#3B0D0D;border-color:#7F1D1D;color:#FCA5A5}
 .btn-excel{color:#047857;border-color:#A7F3D0;background:#ECFDF5}.btn-excel:hover{background:#D1FAE5;border-color:#34D399;transform:translateY(-1px)}[data-theme="dark"] .btn-excel{background:#052E22;border-color:#065F46;color:#6EE7B7}
 .btn-primaire{background:linear-gradient(135deg,var(--bleu),var(--indigo));border-color:transparent;color:#fff;box-shadow:0 8px 20px -10px rgba(37,99,235,.9)}
 .btn-primaire:hover{background:linear-gradient(135deg,#1D4ED8,#4F46E5);box-shadow:0 10px 24px -10px rgba(37,99,235,1)}

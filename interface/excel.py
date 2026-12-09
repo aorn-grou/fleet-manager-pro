@@ -487,6 +487,12 @@ def _analyser(module, contenu, user, feuille=None):
     return _fusionner_doublons(module, _valider(module, grille, entete, index, user, deduit)), alertes
 
 
+def _depuis_pdf(contenu):
+    from .pdf import pdf_vers_classeur
+
+    return pdf_vers_classeur(contenu)
+
+
 def _querydict(donnees):
     from django.http import QueryDict
 
@@ -537,14 +543,27 @@ def importer(request, cle):
         return redirect("liste", module.cle)
     if request.method == "POST" and request.FILES.get("fichier"):
         f = request.FILES["fichier"]
-        if not f.name.lower().endswith((".xlsx", ".xlsm")):
-            messages.error(request, "Choisissez un fichier Excel (.xlsx).")
+        if not f.name.lower().endswith((".xlsx", ".xlsm", ".pdf")):
+            messages.error(request, "Choisissez un fichier Excel (.xlsx) ou PDF.")
             return redirect("importer", module.cle)
         contenu = f.read()
         try:
-            resultats, alertes = _analyser(module, contenu, request.user)
+            if f.name.lower().endswith(".pdf"):
+                contenu = _depuis_pdf(contenu)
+                resultats, alertes = [], []
+                for nom_feuille in load_workbook(io.BytesIO(contenu), read_only=True).sheetnames:
+                    res, al = _analyser(module, contenu, request.user, nom_feuille)
+                    if res:
+                        resultats += res
+                        alertes += [a for a in al if a not in alertes]
+                if not resultats:
+                    alertes = ["Aucun tableau de ce PDF ne correspond à cette liste : vérifiez les titres des colonnes."]
+                f.name = f.name[:-4] + ".xlsx"
+            else:
+                resultats, alertes = _analyser(module, contenu, request.user)
         except Exception:
-            messages.error(request, "Ce fichier ne peut pas être lu. Enregistrez-le au format Excel (.xlsx) puis réessayez.")
+            messages.error(request, "Ce fichier ne peut pas être lu. Excel : enregistrez-le en .xlsx. PDF : il doit contenir un vrai "
+                                    "tableau (créé depuis Excel/Word), pas une photo scannée.")
             return redirect("importer", module.cle)
         lot = LotImportation(type_donnees=module.cle, statut="simule", nb_lignes=len(resultats), cree_par=request.user,
                              rapport_erreurs=[{"ligne": r["ligne"], "erreurs": r["erreurs"]} for r in resultats if r["erreurs"]])
@@ -623,15 +642,23 @@ def centre(request):
     importables = _modules_importables(request.user)
     if not exportables:
         raise PermissionDenied
-    ctx = {"titre": "Import / Export Excel", "importables": importables, "exportables": exportables}
+    ctx = {"titre": "Import / Export Excel et PDF", "importables": importables, "exportables": exportables}
     if request.method == "POST":
         etape = request.POST.get("etape")
         if request.FILES.get("fichier"):
             f = request.FILES["fichier"]
-            if not f.name.lower().endswith((".xlsx", ".xlsm")):
-                messages.error(request, "Choisissez un fichier Excel (.xlsx).")
+            if not f.name.lower().endswith((".xlsx", ".xlsm", ".pdf")):
+                messages.error(request, "Choisissez un fichier Excel (.xlsx) ou PDF.")
                 return redirect("import_export")
             contenu = f.read()
+            if f.name.lower().endswith(".pdf"):
+                try:
+                    contenu = _depuis_pdf(contenu)
+                except Exception:
+                    messages.error(request, "Aucun tableau lisible dans ce PDF. Un PDF scanné (photo) ne peut pas être lu : "
+                                            "utilisez le fichier Excel d'origine ou un PDF créé depuis Excel/Word.")
+                    return redirect("import_export")
+                f.name = f.name[:-4] + ".xlsx"
             lot = LotImportation(type_donnees="classeur", statut="simule", cree_par=request.user)
             lot.fichier.save(f.name, ContentFile(contenu), save=False)
             lot.save()

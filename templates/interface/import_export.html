@@ -1,22 +1,24 @@
 {% extends "interface/base.html" %}
 {% block contenu %}
-<div class="entete"><div><h1>Import / Export Excel</h1>
-  <p>Déposez un fichier Excel, même gros et avec plusieurs feuilles : le logiciel reconnaît ce que contient chaque feuille, vérifie chaque ligne et n'importe que ce que vous confirmez.</p></div></div>
+<div class="entete"><div><h1>Import / Export Excel et PDF</h1>
+  <p>Déposez un fichier Excel (même gros, avec plusieurs feuilles) ou un PDF contenant des tableaux : le logiciel reconnaît ce que contient chaque feuille, vérifie chaque ligne et n'importe que ce que vous confirmez.</p></div></div>
 
 {% if not feuilles %}
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px">
   <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-up"></i>Importer un fichier</h2></div>
     <div class="carte-corps" style="display:grid;gap:14px">
-      <p style="margin:0;color:var(--doux)">Véhicules, chauffeurs, cartes carburant, prestataires, assurances, visites, entretiens… une feuille par type de données. Rien n'est enregistré avant votre confirmation.</p>
+      <p style="margin:0;color:var(--doux)">Excel (.xlsx) ou PDF. Véhicules, chauffeurs, cartes carburant, prestataires, assurances, visites, entretiens… une feuille ou un tableau par type de données. Rien n'est enregistré avant votre confirmation.</p>
+      <p style="margin:0;color:var(--doux);font-size:13px">PDF : seulement les PDF créés depuis Excel ou Word (les tableaux sont lus). Une photo ou un scan ne peut pas être lu.</p>
       <form method="post" enctype="multipart/form-data" class="anti-double" style="display:grid;gap:12px">{% csrf_token %}
-        <input type="file" name="fichier" accept=".xlsx,.xlsm" required class="fichier">
+        <input type="file" name="fichier" accept=".xlsx,.xlsm,.pdf" required class="fichier">
         <div><button class="btn btn-primaire" type="submit"><i data-lucide="scan-search"></i>Analyser le fichier</button></div>
       </form>
     </div></div>
   <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-down"></i>Exporter</h2></div>
     <div class="carte-corps" style="display:grid;gap:14px">
       <div><a class="btn btn-excel" href="{% url 'tout_exporter' %}"><i data-lucide="files"></i>Tout exporter (une feuille par module)</a></div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px">{% for m in exportables %}{% if not m.reference %}<a class="btn btn-petit" href="{% url 'exporter' m.cle %}"><i data-lucide="{{ m.icone }}"></i>{{ m.titre }}</a>{% endif %}{% endfor %}</div>
+      <p style="margin:0;color:var(--doux)">Une liste en <b>Excel</b> (à retravailler) ou en <b>PDF</b> (prête à imprimer) :</p>
+      <div style="display:grid;gap:6px">{% for m in exportables %}{% if not m.reference %}<div style="display:flex;align-items:center;gap:8px;justify-content:space-between"><span><i data-lucide="{{ m.icone }}" style="width:15px;vertical-align:-2px"></i> {{ m.titre }}</span><span style="display:flex;gap:6px"><a class="btn btn-petit btn-excel" href="{% url 'exporter' m.cle %}">Excel</a><a class="btn btn-petit btn-pdf" href="{% url 'exporter_pdf' m.cle %}">PDF</a></span></div>{% endif %}{% endfor %}</div>
     </div></div>
   <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-spreadsheet"></i>Modèles à remplir</h2></div>
     <div class="carte-corps" style="display:flex;flex-wrap:wrap;gap:8px">

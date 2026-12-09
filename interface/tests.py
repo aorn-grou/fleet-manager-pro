@@ -196,6 +196,28 @@ class Interface(TestCase):
         avoir = Facture.objects.get(est_avoir=True)
         self.assertEqual(avoir.total, -90000)
 
+    def test_pdf_export_et_import(self):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from reportlab.lib.pagesizes import A4
+        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
+        r = self.client.get("/m/vehicules/exporter-pdf/")
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        flux = io.BytesIO()
+        t = Table([["Nom du prestataire", "Type de prestation", "Nom et contact", "Lieu"],
+                   ["JOVENA", "CARBURANT", "Mme KELAH : 020 23 694 70", "Andraharo"],
+                   ["BAMADA", "CONCESSIONNAIRE", "Mme Mialy : 032 05 039 29", "Andraharo"]])
+        t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, "black")]))
+        SimpleDocTemplate(flux, pagesize=A4).build([t])
+        r = self.client.post("/import-export/", {"fichier": SimpleUploadedFile("prestataires.pdf", flux.getvalue())})
+        self.assertContains(r, "Reconnue comme : Prestataires")
+        self.client.post("/import-export/", {"lot": r.context["lot"].pk, "etape": "importer",
+                                             "importer:" + r.context["feuilles"][0]["nom"]: "1"})
+        from core.models import Prestataire
+        self.assertTrue(Prestataire.objects.filter(nom="JOVENA", type_prestation="carburant").exists())
+        self.assertTrue(Prestataire.objects.filter(nom="BAMADA").exists())
+
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})
         self.assertEqual(r.status_code, 302)

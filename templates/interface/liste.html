@@ -4,7 +4,8 @@
   <div><h1>{{ module.titre }}</h1><p>{% if module.sous_titre %}{{ module.sous_titre }} · {% endif %}{{ total }} élément{{ total|pluralize }}</p></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <a class="btn btn-excel" href="{% url 'exporter' module.cle %}{% if params %}?{{ params }}{% endif %}" title="Télécharger cette liste (avec vos filtres) en Excel"><i data-lucide="file-down"></i>Exporter Excel</a>
-    {% if peut_ajouter %}<a class="btn btn-excel" href="{% url 'importer' module.cle %}" title="Ajouter plusieurs éléments d'un coup depuis un fichier Excel"><i data-lucide="file-up"></i>Importer Excel</a>
+    <a class="btn btn-pdf" href="{% url 'exporter_pdf' module.cle %}{% if params %}?{{ params }}{% endif %}" title="Télécharger cette liste (avec vos filtres) en PDF, prête à imprimer"><i data-lucide="file-text"></i>Exporter PDF</a>
+    {% if peut_ajouter %}<a class="btn btn-excel" href="{% url 'importer' module.cle %}" title="Ajouter plusieurs éléments d'un coup depuis un fichier Excel"><i data-lucide="file-up"></i>Importer Excel / PDF</a>
     <a class="btn btn-primaire" href="{% url 'nouveau' module.cle %}"><i data-lucide="plus"></i>Ajouter</a>{% endif %}
   </div>
 </div>

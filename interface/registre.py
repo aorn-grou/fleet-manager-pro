@@ -170,7 +170,7 @@ MENU = [
     ("Carburant", ["cartes", "ravitaillements", "rechargements", "transactions"]),
     ("Maintenance", ["entretiens", "planning-entretien", "incidents", "visites", "assurances", "prestataires", "documents"]),
     ("Finances", ["factures", "paiements", "depenses", "clients"]),
-    ("Administration", ["societes", ("Import / Export Excel", "file-spreadsheet", "url:/import-export/"),
+    ("Administration", ["societes", ("Import / Export Excel et PDF", "file-spreadsheet", "url:/import-export/"),
                         ("Utilisateurs et rôles", "users", "url:/utilisateurs/"), "journal",
                         ("Paramètres", "settings", "url:/parametres/")]),
 ]
