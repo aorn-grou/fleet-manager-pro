@@ -347,3 +347,12 @@ dialog.fenetre::backdrop{background:rgba(15,23,42,.55);backdrop-filter:blur(3px)
 .choix-engin a svg{width:18px;height:18px}
 .choix-engin a:hover{background:rgba(99,102,241,.08);color:inherit}
 .choix-engin a.actif{background:linear-gradient(135deg,#2563eb,#6366f1);color:#fff;box-shadow:0 4px 12px rgba(79,70,229,.3)}
+.etat-carb{overflow:hidden}
+.ec-titre{background:#ACB9CA;color:#0f172a;text-align:center;font-weight:800;font-size:20px;padding:12px}
+.ec-date{background:#00B0F0;color:#0f172a;text-align:center;font-weight:800;font-size:17px;padding:7px}
+.ec-tab thead tr.ec-vert th{background:#C6E0B4;color:#0f172a}
+.ec-total{background:#FF0000;color:#000;font-weight:800;padding:4px 14px;border-radius:4px}
+.ec-montant{width:140px;text-align:right;display:inline-block;padding:6px 10px}
+.ec-cheque{background:#F8CBAD;color:#0f172a;text-align:center;font-weight:700;padding:16px;line-height:2}
+.ec-ordre{display:inline-block;width:auto;min-width:430px;padding:4px 10px;font-weight:700}
+[data-theme="dark"] .ec-tab thead tr.ec-vert th{color:#0f172a}

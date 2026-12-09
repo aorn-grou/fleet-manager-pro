@@ -402,3 +402,54 @@ class ChoixVehiculeMoto(Interface):
         self.assertNotContains(r, "1234 TBA")
         self.assertNotContains(self.client.get("/m/vehicules/"), "choix-engin")
         self.assertEqual(self.client.get("/m/entretiens/exporter-pdf/?engin=moto").status_code, 200)
+
+
+class EtatCarburant(TestCase):
+    def setUp(self):
+        call_command("init_fleet", verbosity=0)
+        self.u = avec_question(User.objects.create_superuser("adm", password="Parc-Auto-2026!"))
+        self.client.force_login(self.u)
+
+    def test_etat_carburant_excel(self):
+        import datetime as dt
+        import io
+
+        from django.utils import timezone
+        from openpyxl import load_workbook
+
+        from carburant.models import CarteCarburant
+        from carburant.services import enregistrer_transaction
+        from core.models import Societe
+
+        imm, _ = Societe.objects.get_or_create(sigle="IMM", defaults={"nom": "Institut Médical de Madagascar"})
+        cat = CategorieVehicule.objects.create(nom="4x4")
+        v = Vehicule.objects.create(marque="Mitsubishi", modele="L200", categorie=cat, immatriculation="5548 TBF",
+                                    type_carburant=TypeCarburant.objects.get(nom="Gasoil"), capacite_reservoir=75)
+        c1 = CarteCarburant.objects.create(numero="7310001", fournisseur="Total", societe=imm, vehicule=v,
+                                           solde_initial=100000, montant_recharge_habituel=1200000)
+        CarteCarburant.objects.create(numero="7310002", fournisseur="TOTAL", societe=imm, porteur="MOTO",
+                                      solde_initial=855737.61, montant_recharge_habituel=1500000)
+        CarteCarburant.objects.create(numero="7310003", fournisseur="TOTAL", societe=imm, porteur="Mme RAMAROSON",
+                                      montant_recharge_habituel=450000)
+        enregistrer_transaction(c1, "consommation", 13225.61, self.u, date=timezone.make_aware(dt.datetime(2026, 12, 5, 9)))
+        r = self.client.get("/etat-carburant/?jour=2026-12-09&mois=2026-12")
+        self.assertContains(r, "CARBURANT CARTE TOTAL IMM  DECEMBRE 2026")
+        self.assertContains(r, "TROIS MILLIONS CENT CINQUANTE MILLE ARIARY")
+        r = self.client.post("/etat-carburant/", {"jour": "2026-12-09", "mois": "2026-12", "recharge_%d" % c1.pk: "1 300 000",
+                                                  "ordre_TOTAL": "TotalEnergies Marketing Madagasikara SA"})
+        self.assertEqual(r.status_code, 200)
+        ws = load_workbook(io.BytesIO(r.content))["TOTAL IMM"]
+        valeurs = [[c.value for c in row] for row in ws.iter_rows()]
+        plat = [x for row in valeurs for x in row if x is not None]
+        self.assertIn("CARBURANT CARTE TOTAL IMM  DECEMBRE 2026", plat)
+        self.assertIn("09/12/2026", plat)
+        ligne_l200 = next(row for row in valeurs if row[0] == "5548 TBF")
+        self.assertEqual((ligne_l200[1], ligne_l200[2]), ("L200", 86774.39))
+        self.assertTrue(any(row[1] == "MOTO" and row[0] in (None, "") for row in valeurs))
+        self.assertTrue(any(row[0] == "Mme RAMAROSON" for row in valeurs))
+        self.assertTrue(any(isinstance(x, str) and x.startswith("=SUM(D") for x in plat))
+        cheque = next(x for x in plat if isinstance(x, str) and x.startswith("Chèque"))
+        self.assertIn("TotalEnergies Marketing Madagasikara SA", cheque)
+        self.assertIn("TROIS MILLIONS DEUX CENT CINQUANTE MILLE ARIARY", cheque)
+        c1.refresh_from_db()
+        self.assertEqual(c1.montant_recharge_habituel, 1200000)   # non retenu sans la case cochée

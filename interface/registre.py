@@ -172,7 +172,7 @@ MENU = [
                       ("Notifications", "bell", "url:/notifications/")]),
     ("Gestion du parc", ["vehicules", "motos", "chauffeurs", "affectations", "evaluations", "indisponibilites"]),
     ("Déplacements", ["demandes", "reservations", "en-cours", "deplacements"]),
-    ("Carburant", ["cartes", "ravitaillements", "rechargements", "transactions"]),
+    ("Carburant", ["cartes", ("État carburant du mois", "receipt", "url:/etat-carburant/"), "ravitaillements", "rechargements", "transactions"]),
     ("Maintenance", ["entretiens", "planning-entretien", "incidents", "visites", "assurances", "prestataires", "documents"]),
     ("Finances", ["factures", "paiements", "depenses", "clients"]),
     ("Administration", ["societes", ("Import / Export Excel et PDF", "file-spreadsheet", "url:/import-export/"),

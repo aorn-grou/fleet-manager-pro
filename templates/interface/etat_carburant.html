@@ -1,0 +1,71 @@
+{% extends "interface/base.html" %}
+{% load humanize %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' 'cartes' %}">Cartes carburant</a><i data-lucide="chevron-right" style="width:14px"></i><span>État carburant du mois</span></div>
+<div class="entete"><div><h1>État carburant du mois</h1>
+  <p>Le même tableau que le fichier Excel du client, rempli et calculé tout seul : soldes des cartes, prises du mois, rechargements, totaux et chèque en lettres.</p></div></div>
+
+<form method="get" class="carte" style="margin-bottom:16px"><div class="carte-corps" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
+  <div><label>Solde des cartes au</label><input class="inp" type="date" name="jour" value="{{ jour|date:'Y-m-d' }}"></div>
+  <div><label>Mois (prises et rechargements)</label><input class="inp" type="month" name="mois" value="{{ mois_val }}"></div>
+  <div><label>Sociétés</label><div style="display:flex;gap:12px;flex-wrap:wrap;padding:8px 0">
+    {% for s in societes %}<label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" name="societes" value="{{ s.pk }}"{% if s.pk in choisies %} checked{% endif %}>{{ s.sigle }}</label>{% endfor %}
+    <small style="color:var(--doux)">(aucune cochée = toutes)</small></div></div>
+  <button class="btn" type="submit"><i data-lucide="refresh-cw"></i>Mettre à jour</button>
+</div></form>
+
+{% if not etats %}
+<div class="carte"><div class="carte-corps"><div class="encart attention"><i data-lucide="triangle-alert"></i><div>Aucune carte carburant trouvée. Ajoutez d'abord les cartes dans <a href="{% url 'liste' 'cartes' %}">Cartes carburant</a> (numéro, société, fournisseur TOTAL ou JOVENA, véhicule ou porteur, montant habituel de recharge).</div></div></div></div>
+{% else %}
+<form method="post" class="anti-double">{% csrf_token %}
+  <input type="hidden" name="jour" value="{{ jour|date:'Y-m-d' }}"><input type="hidden" name="mois" value="{{ mois_val }}">
+  {% for s in choisies %}<input type="hidden" name="societes" value="{{ s }}">{% endfor %}
+  {% for e in etats %}
+  <div class="carte etat-carb" style="margin-bottom:18px">
+    <div class="ec-titre">{{ e.titre }}</div>
+    <div class="ec-date">{{ jour|date:"d/m/Y" }}</div>
+    <div class="table-zone"><table class="tab ec-tab">
+      <thead><tr class="ec-vert"><th>Immatriculation</th><th>Véhicule</th><th style="text-align:right">Solde restant</th><th style="text-align:center">Prises ({{ libelle_mois }})</th><th style="text-align:right">Montant de rechargement</th></tr></thead>
+      <tbody>{% for l in e.lignes %}<tr>
+        <td><a href="{% url 'fiche' 'cartes' l.carte.pk %}">{{ l.imm|default:"—" }}</a></td><td>{{ l.veh|default:"—" }}</td>
+        <td style="text-align:right">{{ l.solde|floatformat:2|intcomma }} Ar</td>
+        <td style="text-align:center">{{ l.prises|default:"—" }}</td>
+        <td style="text-align:right"><input class="inp ec-montant" name="recharge_{{ l.carte.pk }}" value="{{ l.recharge|floatformat:0 }}" inputmode="numeric"> Ar</td>
+      </tr>{% endfor %}</tbody>
+      <tfoot><tr><td></td><td><span class="ec-total">TOTAL</span></td><td style="text-align:right"><b>{{ e.total_solde|floatformat:2|intcomma }} Ar</b></td><td style="text-align:center"><b>{{ e.total_prises }}</b></td><td style="text-align:right"><b class="ec-somme">{{ e.total_recharge|floatformat:0|intcomma }} Ar</b></td></tr></tfoot>
+    </table></div>
+    <div class="ec-cheque">Chèque pour chargement au nom de
+      « <input class="inp ec-ordre" name="ordre_{{ e.fournisseur }}" value="{{ e.ordre }}"> »
+      arrêté à la somme de « <b class="ec-lettres">{{ e.lettres }}</b> »</div>
+  </div>
+  {% endfor %}
+  <div class="carte"><div class="carte-corps" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+    <div style="min-width:280px"><label>Établie par (facultatif)</label><input class="inp" name="etabli_par" value="{{ etabli_par }}" placeholder="Ex. : RAF IMM"></div>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="retenir"> Retenir ces montants de rechargement pour les prochains mois</label>
+    <button class="btn btn-excel" type="submit" style="margin-left:auto"><i data-lucide="file-spreadsheet"></i>Télécharger l'état en Excel</button>
+  </div></div>
+</form>
+<script>
+(function(){
+  // Total et montant en lettres recalculés à chaque changement de montant
+  var U=["","un","deux","trois","quatre","cinq","six","sept","huit","neuf","dix","onze","douze","treize","quatorze","quinze","seize"];
+  var D=["","dix","vingt","trente","quarante","cinquante","soixante"];
+  function cent(n){var c=Math.floor(n/100),r=n%100,t="";
+    if(c)t=(c>1?U[c]+" cent":"cent")+(c>1&&!r?"s":"");
+    if(r){t+=(t?" ":"")+deux(r)}return t}
+  function deux(n){if(n<17)return U[n];if(n<20)return "dix-"+U[n-10];var d=Math.floor(n/10),u=n%10;
+    if(d==7||d==9){return (d==7?"soixante":"quatre-vingt")+(d==7&&u==1?" et ":"-")+deux(10+u)}
+    if(d==8)return "quatre-vingt"+(u?"-"+U[u]:"s");return D[d]+(u==1?" et un":u?"-"+U[u]:"")}
+  function lettres(n){if(!n)return "zéro";var t=[],m=Math.floor(n/1e9),mi=Math.floor(n%1e9/1e6),k=Math.floor(n%1e6/1e3),r=n%1e3;
+    if(m)t.push(cent(m)+" milliard"+(m>1?"s":""));if(mi)t.push(cent(mi)+" million"+(mi>1?"s":""));
+    if(k)t.push(k==1?"mille":cent(k).replace(/s$/,"")+" mille");if(r)t.push(cent(r));return t.join(" ")}
+  document.querySelectorAll(".etat-carb").forEach(function(b){
+    function maj(){var s=0;b.querySelectorAll(".ec-montant").forEach(function(i){s+=parseInt((i.value||"0").replace(/[^\d]/g,""))||0});
+      b.querySelector(".ec-somme").textContent=s.toLocaleString("fr-FR")+" Ar";
+      b.querySelector(".ec-lettres").textContent=(lettres(s)+" ariary").toUpperCase()}
+    b.querySelectorAll(".ec-montant").forEach(function(i){i.addEventListener("input",maj)});
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

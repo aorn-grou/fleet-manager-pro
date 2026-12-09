@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import excel, pdf, views, whatsapp
+from . import etat_carburant, excel, pdf, views, whatsapp
 
 urlpatterns = [
     path("", views.tableau_de_bord, name="tableau_de_bord"),
@@ -10,6 +10,7 @@ urlpatterns = [
     path("m/<slug:cle>/exporter-pdf/", pdf.exporter_pdf, name="exporter_pdf"),
     path("m/<slug:cle>/importer/", excel.importer, name="importer"),
     path("m/<slug:cle>/modele-excel/", excel.modele, name="modele_excel"),
+    path("etat-carburant/", etat_carburant.etat_carburant, name="etat_carburant"),
     path("whatsapp/", whatsapp.creer_demande, name="whatsapp"),
     path("recherche/", views.recherche, name="recherche"),
     path("recherche/api/", views.recherche_api, name="recherche_api"),
