@@ -161,7 +161,7 @@ def fiche(request, cle, pk):
         "anomalies": getattr(obj, "anomalies", None),
         "avertissements": obj.avertissements() if hasattr(obj, "avertissements") else None,
         "supprimable": modifiable and request.user.has_perm(module.perm("delete")),
-        "course": _etat_course(module, obj),
+        "course": _etat_course(module, obj, request.user),
     })
 
 
@@ -183,11 +183,22 @@ def _resume_erreurs(form, jeux=()):
     return " · ".join(lignes[:2]) + (f" (et {reste} autre{'s' if reste > 1 else ''} erreur{'s' if reste > 1 else ''} en rouge)" if reste > 0 else "")
 
 
-def _etat_course(module, obj):
+def _etat_course(module, obj, user=None):
     if module.cle != "demandes":
         return None
     from .course import etat_course
 
+    # Demandes créées avant la facturation automatique : la facture brouillon se crée à l'ouverture
+    if user and user.has_perm("finances.add_facture") and obj.statut not in ("annulee", "refusee", "brouillon"):
+        if not obj.factures.exclude(statut="annulee").exists():
+            dep = getattr(obj, "deplacement", None)
+            try:
+                if dep is not None and dep.cout is not None:
+                    actions_metier.facturer_course(obj, user)
+                else:
+                    actions_metier.facture_estimee(obj, user)
+            except ValidationError:
+                pass
     return etat_course(obj)
 
 

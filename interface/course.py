@@ -39,7 +39,8 @@ def etat_course(d):
     elif dep and dep.statut == "en_cours":
         bouton = ("Enregistrer le retour (km)", f"/demandes/{d.pk}/retour/", "flag")
     return {"etapes": [(lib, ic, i < faite, i == faite) for i, (_, lib, ic) in enumerate(ETAPES)],
-            "bouton": bouton, "facture": facture, "deplacement": dep, "annulee": d.statut in ("annulee", "refusee")}
+            "bouton": bouton, "facture": facture, "deplacement": dep, "annulee": d.statut in ("annulee", "refusee"),
+            "manque_societe": not d.societe_id or not (d.societe_facturee_id or d.client_id)}
 
 
 class FormDepart(forms.Form):

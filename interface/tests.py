@@ -629,3 +629,22 @@ class CourseDeBoutEnBout(Interface):
         self.assertContains(self.client.get("/"), "/m/factures/")
         self.assertContains(self.client.get("/m/demandes/nouveau/"), "La demande est arrivée par WhatsApp")
         self.assertContains(self.client.get("/m/demandes/"), "Créer depuis WhatsApp")
+
+
+class FactureAncienneDemande(Interface):
+    def test_facture_creee_a_l_ouverture_d_une_ancienne_demande(self):
+        from core.models import Societe
+        from finances.models import Facture
+
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMMQ")
+        t = timezone.now() + timedelta(days=1)
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=7),
+                                              lieu_depart="Anjanahary", destination="IMM Anosy", motif="EEG", distance_estimee=12,
+                                              tarif_km=4000, vehicule_demande=self.v, societe=imm, societe_facturee=imm, statut="reservee")
+        self.assertFalse(Facture.objects.filter(demande=d).exists())
+        page = self.client.get(f"/m/demandes/{d.pk}/")
+        f = Facture.objects.get(demande=d)
+        self.assertEqual((f.statut, f.total), ("brouillon", Decimal("48000")))
+        self.assertContains(page, "Voir la facture")
+        self.client.get(f"/m/demandes/{d.pk}/")
+        self.assertEqual(Facture.objects.filter(demande=d).count(), 1)

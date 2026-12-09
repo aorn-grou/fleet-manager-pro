@@ -31,7 +31,8 @@
       {% if course.bouton %}<a class="btn btn-primaire sc-gros" href="{{ course.bouton.1 }}"><i data-lucide="{{ course.bouton.2 }}"></i>{{ course.bouton.0 }}</a>{% endif %}
       {% if course.facture %}<a class="btn btn-excel sc-gros" href="{% url 'fiche' 'factures' course.facture.pk %}"><i data-lucide="receipt"></i>Voir la facture
         {% if course.facture.numero %}{{ course.facture.numero }}{% else %}(brouillon){% endif %} · {{ course.facture.total|floatformat:0 }} Ar</a>
-      {% elif not course.annulee %}<span class="sc-note"><i data-lucide="info"></i>Pas encore de facture : remplissez « Au nom de la société » et « Société facturée » (bouton Modifier), elle se créera toute seule.</span>{% endif %}
+      {% elif not course.annulee and course.manque_societe %}<span class="sc-note"><i data-lucide="info"></i>Pas encore de facture : remplissez « Au nom de la société » et « Société facturée » (bouton Modifier), elle se créera toute seule.</span>
+      {% elif not course.annulee %}<span class="sc-note"><i data-lucide="info"></i>La facture sera créée dès que la demande sera approuvée.</span>{% endif %}
     </div>
     {% if course.facture and course.facture.statut == "brouillon" %}<p class="sc-note"><i data-lucide="info"></i>{% if course.deplacement and course.deplacement.km_retour %}Facture calculée avec les km réels : vérifiez-la puis cliquez sur « Valider et numéroter ».{% else %}Montant estimé pour l'instant : il sera remplacé automatiquement par les km réels quand vous enregistrerez le retour.{% endif %}</p>{% endif %}
   </div>
