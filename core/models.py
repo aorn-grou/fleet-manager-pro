@@ -217,7 +217,7 @@ class JournalActivite(models.Model):
         ("annulation", "Annulation"), ("archivage", "Archivage"), ("affectation", "Affectation"),
         ("proposition_acceptee", "Proposition acceptée"),
         ("proposition_corrigee", "Proposition corrigée"),
-        ("proposition_refusee", "Proposition refusée"), ("importation", "Importation"),
+        ("proposition_refusee", "Proposition refusée"), ("importation", "Importation"), ("exportation", "Export Excel"),
         ("permission", "Modification des permissions"),
     ]
 

@@ -44,9 +44,8 @@ def tableau_de_bord(request):
     return render(request, "interface/tableau_de_bord.html", {"d": donnees(request.user), "titre": "Tableau de bord"})
 
 
-@login_required
-def liste(request, cle):
-    module = _module(cle, request)
+def filtrer_liste(request, module):
+    """Requête de la liste avec recherche et filtres (partagée avec l'export Excel)."""
     model = module.model
     qs = model.objects.all()
     if module.filtre_defaut:
@@ -77,6 +76,14 @@ def liste(request, cle):
         qs = qs.select_related(*rel)
     if not qs.ordered:
         qs = qs.order_by("-pk")
+    return qs, q, filtres
+
+
+@login_required
+def liste(request, cle):
+    module = _module(cle, request)
+    model = module.model
+    qs, q, filtres = filtrer_liste(request, module)
     total = qs.count()
     page = Paginator(qs, 25).get_page(request.GET.get("page"))
     lignes = [{"pk": o.pk, "cellules": [valeur(o, c) for c in module.colonnes]} for o in page]

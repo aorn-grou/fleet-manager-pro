@@ -1,0 +1,37 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' module.cle %}">{{ module.titre }}</a><i data-lucide="chevron-right" style="width:14px"></i><span>Importer depuis Excel</span></div>
+<div class="entete"><div><h1>Importer des {{ module.titre|lower }} depuis Excel</h1>
+  <p>Chaque ligne est vérifiée avec les mêmes contrôles que la saisie à la main. Rien n'est enregistré avant votre confirmation.</p></div></div>
+
+{% if not resultats and not alertes %}
+<div class="carte"><div class="carte-corps" style="display:grid;gap:18px">
+  <div class="encart info"><i data-lucide="info"></i><div>
+    <b>1.</b> Téléchargez le modèle Excel (les colonnes en rouge sont obligatoires ; la feuille « Aide » donne les valeurs acceptées).<br>
+    <b>2.</b> Remplissez une ligne par élément, enregistrez le fichier.<br>
+    <b>3.</b> Choisissez le fichier ci-dessous : le logiciel vérifie tout et vous montre le résultat avant d'importer.</div></div>
+  <div><a class="btn btn-excel" href="{% url 'modele_excel' module.cle %}"><i data-lucide="file-spreadsheet"></i>Télécharger le modèle Excel</a></div>
+  <form method="post" enctype="multipart/form-data" class="anti-double" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">{% csrf_token %}
+    <input type="file" name="fichier" accept=".xlsx,.xlsm" required class="fichier">
+    <button class="btn btn-primaire" type="submit"><i data-lucide="scan-search"></i>Vérifier le fichier</button>
+  </form>
+</div></div>
+{% else %}
+<div class="carte"><div class="carte-corps">
+  {% for a in alertes %}<div class="encart attention"><i data-lucide="triangle-alert"></i><div>{{ a }}</div></div>{% endfor %}
+  {% if resultats %}
+  <div class="encart {% if nb_ko %}attention{% else %}info{% endif %}"><i data-lucide="{% if nb_ko %}triangle-alert{% else %}circle-check{% endif %}"></i>
+    <div><b>{{ nb_ok }} ligne{{ nb_ok|pluralize }} prête{{ nb_ok|pluralize }} à importer</b>{% if nb_ko %} · <b>{{ nb_ko }} ligne{{ nb_ko|pluralize }} avec des erreurs</b> (elles seront ignorées : corrigez-les dans Excel puis réimportez-les){% endif %}.</div></div>
+  <div class="table-zone"><table class="tab"><thead><tr><th>Ligne Excel</th><th>Aperçu</th><th>Résultat</th></tr></thead><tbody>
+    {% for r in resultats %}<tr style="cursor:default"><td>{{ r.ligne }}</td><td>{{ r.apercu|default:"—" }}</td>
+      <td>{% if r.erreurs %}<span class="badge badge-rouge">À corriger</span><ul style="margin:6px 0 0;padding-left:18px;color:var(--rouge)">{% for e in r.erreurs %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<span class="badge badge-vert">Prête</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% endif %}
+  <div style="display:flex;gap:12px;margin-top:18px;flex-wrap:wrap">
+    {% if nb_ok %}<form method="post" class="anti-double">{% csrf_token %}<input type="hidden" name="etape" value="confirmer"><input type="hidden" name="lot" value="{{ lot.pk }}">
+      <button class="btn btn-primaire" type="submit"><i data-lucide="check"></i>Importer les {{ nb_ok }} ligne{{ nb_ok|pluralize }} prête{{ nb_ok|pluralize }}</button></form>{% endif %}
+    <a class="btn" href="{% url 'importer' module.cle %}"><i data-lucide="rotate-ccw"></i>Choisir un autre fichier</a>
+  </div>
+</div></div>
+{% endif %}
+{% endblock %}

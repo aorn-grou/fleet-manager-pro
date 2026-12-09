@@ -1,9 +1,12 @@
 from django.urls import path
 
-from . import views
+from . import excel, views
 
 urlpatterns = [
     path("", views.tableau_de_bord, name="tableau_de_bord"),
+    path("m/<slug:cle>/exporter/", excel.exporter, name="exporter"),
+    path("m/<slug:cle>/importer/", excel.importer, name="importer"),
+    path("m/<slug:cle>/modele-excel/", excel.modele, name="modele_excel"),
     path("recherche/", views.recherche, name="recherche"),
     path("recherche/api/", views.recherche_api, name="recherche_api"),
     path("assistant/", views.assistant, name="assistant"),

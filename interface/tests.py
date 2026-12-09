@@ -102,6 +102,36 @@ class Interface(TestCase):
         self.assertEqual(self.v.cout_km_carburant, 500)
         self.assertContains(self.client.get("/assistant/?q=conso-reelle"), "10,0 L/100 km")
 
+    def test_excel_export_modele_import(self):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from openpyxl import Workbook, load_workbook
+        r = self.client.get("/m/vehicules/exporter/")
+        self.assertEqual(r.status_code, 200)
+        ws = load_workbook(io.BytesIO(r.content)).active
+        self.assertIn("Immatriculation", [c.value for c in ws[1]])
+        self.assertEqual(ws.max_row, 2)  # le véhicule de test
+        r = self.client.get("/m/vehicules/modele-excel/")
+        entetes = [c.value for c in load_workbook(io.BytesIO(r.content)).active[1]]
+        self.assertIn("Immatriculation *", entetes)
+        wb = Workbook(); ws = wb.active
+        ws.append(["Identifiant *", "Marque *", "Modèle *", "Type de véhicule *", "Immatriculation *", "Type carburant *",
+                   "Capacité du réservoir (L) *", "Statut"])
+        ws.append(["IMM-L200", "Mitsubishi", "L200", self.cat.nom, "5548 TBF", "gasoil", 75, "Disponible"])
+        ws.append(["MMT-DUC", "Fiat", "Ducato", self.cat.nom, "8857 TBR", "Gasoil", 90, "Hors service (HS)"])
+        ws.append(["X", "Y", "Z", "Inconnu", "0000 AAA", "Gasoil", 50, ""])
+        flux = io.BytesIO(); wb.save(flux)
+        fichier = SimpleUploadedFile("parc.xlsx", flux.getvalue())
+        r = self.client.post("/m/vehicules/importer/", {"fichier": fichier})
+        self.assertContains(r, "2 lignes prêtes")
+        self.assertContains(r, "introuvable")
+        self.assertFalse(Vehicule.objects.filter(immatriculation="5548 TBF").exists())  # rien avant confirmation
+        lot = r.context["lot"]
+        r = self.client.post("/m/vehicules/importer/", {"etape": "confirmer", "lot": lot.pk}, follow=True)
+        self.assertTrue(Vehicule.objects.filter(immatriculation="5548 TBF", statut="disponible").exists())
+        self.assertTrue(Vehicule.objects.filter(immatriculation="8857 TBR", statut="immobilise").exists())
+        self.assertFalse(Vehicule.objects.filter(immatriculation="0000 AAA").exists())
+
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})
         self.assertEqual(r.status_code, 302)
