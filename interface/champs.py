@@ -163,6 +163,18 @@ class ReferenceStricte(forms.ModelChoiceField):
         forms.Field.validate(self, value)
 
 
+# Autres façons d'écrire une valeur de liste (clé de la valeur → mots acceptés, sans accents)
+SYNONYMES_CHOIX = {
+    "correctif": ["curatif", "entretien curatif", "correctif", "entretien correctif", "reparation", "reparation corrective",
+                  "panne", "depannage"],
+    "preventif": ["preventif", "entretien preventif", "entretien", "revision", "periodique"],
+    "haute": ["urgent", "urgente", "urgence", "tres urgent", "elevee", "eleve", "haut"],
+    "critique": ["tres urgent critique", "grave", "immediat", "bloquant"],
+    "faible": ["pas urgent", "basse", "bas", "peu urgent"],
+    "normale": ["normal", "moyen", "moyenne"],
+}
+
+
 class ChoixTexte(forms.TypedChoiceField):
     """Liste fixe (statut, type de course…) présentée comme une saisie avec suggestions."""
 
@@ -185,6 +197,9 @@ class ChoixTexte(forms.TypedChoiceField):
             nl = _sans_accents(l)
             dedans = nl[nl.find("(") + 1:nl.find(")")] if "(" in nl and ")" in nl else None
             if k not in (None, "") and t in (_sans_accents(k), nl, dedans):
+                return k
+        for k, l in self.choices:
+            if k not in (None, "") and t in SYNONYMES_CHOIX.get(str(k), []):
                 return k
         debut = [k for k, l in self.choices if k not in (None, "") and _sans_accents(l).startswith(t)]
         if len(debut) == 1:

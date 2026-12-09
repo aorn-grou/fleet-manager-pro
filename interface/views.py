@@ -182,6 +182,56 @@ def _resume_erreurs(form, jeux=()):
     return " · ".join(lignes[:2]) + (f" (et {reste} autre{'s' if reste > 1 else ''} erreur{'s' if reste > 1 else ''} en rouge)" if reste > 0 else "")
 
 
+def _facture_auto(request, obj):
+    """Au retour d'une course, la facture se prépare toute seule (brouillon à vérifier puis valider)."""
+    from core.models import Parametre
+    from deplacements.models import Deplacement
+
+    if not isinstance(obj, Deplacement) or obj.statut not in ("retour", "valide") or not obj.demande_id:
+        return None
+    if not Parametre.get("facturation_automatique", True) or not request.user.has_perm("finances.add_facture"):
+        return None
+    d = obj.demande
+    if d.factures.exclude(statut="annulee").exists():
+        return None
+    try:
+        f = actions_metier.facturer_course(d, request.user)
+    except ValidationError as e:
+        messages.warning(request, "Facture automatique pas encore faite : " + " ".join(e.messages))
+        return None
+    messages.success(request, f"Facture préparée automatiquement pour la course {d.numero} ({f.total:,.0f} Ar) : "
+                              "vérifiez-la puis cliquez sur « Valider et numéroter ».".replace(",", " "))
+    return f
+
+
+@login_required
+@require_POST
+def factures_automatiques(request):
+    """Prépare d'un coup les factures de toutes les courses terminées qui n'en ont pas encore."""
+    from deplacements.models import DemandeDeplacement
+
+    if not request.user.has_perm("finances.add_facture"):
+        raise PermissionDenied
+    faites, attente = [], []
+    demandes = DemandeDeplacement.objects.filter(statut__in=["retour", "validee"], deplacement__cout__isnull=False)
+    for d in demandes.distinct():
+        if d.factures.exclude(statut="annulee").exists():
+            continue
+        try:
+            faites.append(actions_metier.facturer_course(d, request.user))
+        except ValidationError as e:
+            attente.append(" ".join(e.messages))
+    if faites:
+        total = sum(f.total for f in faites)
+        messages.success(request, f"{len(faites)} facture(s) préparée(s) automatiquement ({total:,.0f} Ar) : "
+                                  "vérifiez-les puis validez-les.".replace(",", " "))
+    for a in attente[:5]:
+        messages.warning(request, a)
+    if not faites and not attente:
+        messages.info(request, "Aucune course terminée sans facture : tout est déjà facturé.")
+    return redirect("liste", cle="factures")
+
+
 def _valeurs_moto():
     """Valeurs proposées pour une nouvelle moto : type « Moto » (créé au besoin, permis A) et 2 places."""
     from parc.models import CategoriePermis, CategorieVehicule
@@ -263,6 +313,9 @@ def editer(request, cle, pk=None):
                     messages.info(request, m)
                 for alerte in getattr(nouvel, "avertissements", lambda: [])():
                     messages.warning(request, alerte)
+                facture = _facture_auto(request, nouvel)
+                if facture:
+                    return redirect("fiche", cle="factures", pk=facture.pk)
                 return redirect("fiche", cle=cle, pk=nouvel.pk)
             except ValidationError as e:
                 _messages_erreur(request, e)

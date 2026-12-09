@@ -125,18 +125,22 @@ def _facturable(d):
             and not d.factures.exclude(statut="annulee").exists())
 
 
-def preparer_facture(request, d):
-    """Facture en brouillon : émise au nom de la société de la demande, adressée à la société facturée."""
+def facturer_course(d, utilisateur):
+    """Crée la facture (brouillon) d'une course terminée. Lève ValidationError avec la raison si c'est impossible."""
     from finances.models import Facture, LigneFacture
 
+    if d.factures.exclude(statut="annulee").exists():
+        raise ValidationError(f"La demande {d.numero} a déjà une facture.")
+    dep = getattr(d, "deplacement", None)
+    if dep is None or dep.cout is None:
+        raise ValidationError(f"Demande {d.numero} : le retour (kilométrage) n'est pas encore enregistré.")
     if not d.societe_id:
-        raise ValidationError("Indiquez d'abord « au nom de la société » sur la demande (Modifier).")
+        raise ValidationError(f"Demande {d.numero} : indiquez d'abord « au nom de la société » (Modifier la demande).")
     if not d.societe_facturee_id and not d.client_id:
-        raise ValidationError("Indiquez d'abord la société facturée (ou un client externe) sur la demande.")
-    dep = d.deplacement
+        raise ValidationError(f"Demande {d.numero} : indiquez d'abord la société facturée ou le client externe (Modifier la demande).")
     with transaction.atomic():
         f = Facture.objects.create(societe_emettrice=d.societe, societe_cliente=d.societe_facturee, client=d.client,
-                                   departement=d.departement, demande=d, cree_par=request.user,
+                                   departement=d.departement, demande=d, cree_par=utilisateur,
                                    observations=f"Demande {d.numero} — {d.trajet}")
         LigneFacture.objects.create(facture=f, deplacement=dep, quantite=dep.distance_reelle, prix_unitaire=dep.tarif_km_applique,
                                     description=f"Déplacement {d.trajet} du {localtime(dep.depart_reel):%d/%m/%Y}, "
@@ -146,7 +150,13 @@ def preparer_facture(request, d):
                                         description="Frais supplémentaires du déplacement")
         f.recalculer()
         f.save()
-        JournalActivite.ecrire("creation", f, request.user, module="finances", motif=f"Facture préparée depuis {d.numero}")
+        JournalActivite.ecrire("creation", f, utilisateur, module="finances", motif=f"Facture préparée depuis {d.numero}")
+    return f
+
+
+def preparer_facture(request, d):
+    """Facture en brouillon : émise au nom de la société de la demande, adressée à la société facturée."""
+    f = facturer_course(d, request.user)
     request.session["fm_facture_creee"] = f.pk
     return f"Facture préparée en brouillon ({f.total:,.0f} Ar) : vérifiez-la dans Facturation puis validez-la.".replace(",", " ")
 

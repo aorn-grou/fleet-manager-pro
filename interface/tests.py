@@ -506,3 +506,82 @@ class DossierParc(TestCase):
         self.assertIn("SUIVI ENTRETIEN", fs)
         self.assertIn("BAMADA", fs)
         self.assertContains(self.client.get(f"/m/vehicules/{v.pk}/"), "Fiche de suivi Excel")
+
+
+class DemandesClient(Interface):
+    def test_nature_curatif_et_synonymes(self):
+        from interface.champs import ChoixTexte
+        from maintenance.models import Entretien
+
+        f = ChoixTexte(choices=Entretien.NATURES)
+        for texte in ["Entretien curatif", "curatif", "Entretien correctif", "réparation", "Curatif"]:
+            self.assertEqual(f.clean(texte), "correctif")
+        self.assertEqual(f.clean("préventif"), "preventif")
+        u = ChoixTexte(choices=Entretien.URGENCES)
+        self.assertEqual(u.clean("urgent"), "haute")
+        self.assertEqual(u.clean("Critique"), "critique")
+        self.assertIn("Entretien curatif", dict(Entretien.NATURES).values())
+
+    def test_export_fiche_entretien_excel_et_pdf(self):
+        import io
+
+        from openpyxl import load_workbook
+
+        from maintenance.models import Entretien, TypeEntretien
+
+        e = Entretien.objects.create(vehicule=self.v, type_entretien=TypeEntretien.objects.get(nom="Vidange"), nature="correctif",
+                                     description="replacement: -Pompe -filtre à essence -bougie", garage="campus", cout_pieces=150000)
+        page = self.client.get(f"/m/entretiens/{e.pk}/")
+        self.assertContains(page, f"/m/entretiens/{e.pk}/excel/")
+        self.assertContains(page, f"/m/entretiens/{e.pk}/pdf/")
+        r = self.client.get(f"/m/entretiens/{e.pk}/excel/")
+        valeurs = [c.value for row in load_workbook(io.BytesIO(r.content)).active.iter_rows() for c in row if c.value]
+        self.assertIn("Entretien curatif", valeurs)
+        self.assertTrue(any("filtre à essence" in str(v) for v in valeurs))
+        self.assertIn("campus", valeurs)
+        r = self.client.get(f"/m/entretiens/{e.pk}/pdf/")
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+
+    def test_facture_automatique_apres_la_course(self):
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.test import RequestFactory
+
+        from core.models import Societe
+        from deplacements.models import Deplacement
+        from finances.models import Facture
+        from interface.views import _facture_auto
+        from parc.models import Chauffeur
+
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMM")
+        mmt = Societe.objects.create(nom="Madagascar Medical Technology", sigle="MMT2")
+        c = Chauffeur.objects.create(matricule="C9", nom="Rabe", numero_permis="P9", societe=imm)
+        t = timezone.now()
+
+        def course(**kw):
+            d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=8),
+                                                  lieu_depart="Tana", destination="Antsirabe", motif="Mission",
+                                                  vehicule_demande=self.v, chauffeur=c, statut="reservee", **kw)
+            dep = Deplacement.objects.create(demande=d, vehicule=self.v, chauffeur=c, depart_reel=t, km_depart=0)
+            dep.km_retour, dep.retour_reel = 18, t + timedelta(hours=8)
+            dep.save()
+            return d, dep
+
+        d, dep = course(societe=imm, societe_facturee=mmt)
+        req = RequestFactory().post("/")
+        req.user = self.admin
+        req.session = self.client.session
+        setattr(req, "_messages", FallbackStorage(req))
+        f = _facture_auto(req, dep)
+        self.assertIsNotNone(f)
+        self.assertEqual((f.statut, f.societe_emettrice, f.societe_cliente, f.demande), ("brouillon", imm, mmt, d))
+        self.assertIsNone(_facture_auto(req, dep))          # pas de doublon
+        d2, dep2 = course(societe=imm)                      # société facturée manquante
+        self.assertIsNone(_facture_auto(req, dep2))
+        self.assertTrue(any("société facturée" in str(m) for m in req._messages))
+        d2.societe_facturee = mmt
+        d2.save()
+        r = self.client.post("/factures/automatiques/", follow=True)
+        self.assertContains(r, "1 facture(s) préparée(s) automatiquement")
+        self.assertEqual(Facture.objects.filter(demande=d2).count(), 1)
+        self.assertContains(self.client.get("/m/factures/"), "Facturer les courses terminées")

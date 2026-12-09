@@ -31,7 +31,7 @@ class TypeEntretien(models.Model):
 
 
 class Entretien(Horodatage):
-    NATURES = [("preventif", "Entretien préventif"), ("correctif", "Réparation (correctif)")]
+    NATURES = [("preventif", "Entretien préventif"), ("correctif", "Entretien curatif")]
     URGENCES = [("faible", "Faible"), ("normale", "Normale"), ("haute", "Haute"), ("critique", "Critique")]
     STATUTS = [("programme", "Programmé"), ("en_cours", "En cours (véhicule au garage)"),
                ("termine", "Terminé"), ("annule", "Annulé")]
