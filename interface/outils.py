@@ -92,12 +92,13 @@ def styliser(form):
 
     from .champs import appliquer
 
+    for champ in form.fields.values():
+        if isinstance(champ, forms.ModelChoiceField) and getattr(champ.queryset, "model", None) is Vehicule:
+            champ.label_from_instance = _libelle_vehicule  # « 8857 TBR — Fiat Ducato — Hors service (HS) »
     if hasattr(form, "_meta"):
         appliquer(form)
 
     for nom, champ in form.fields.items():
-        if isinstance(champ, forms.ModelChoiceField) and getattr(champ.queryset, "model", None) is Vehicule:
-            champ.label_from_instance = _libelle_vehicule
         w = champ.widget
         if isinstance(w, forms.CheckboxInput):
             w.attrs["class"] = "case"

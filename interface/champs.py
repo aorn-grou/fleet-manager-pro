@@ -15,6 +15,7 @@ CREABLES = {
     "core.Departement": "Nouveau service « {} » créé.",
     "finances.CategorieDepense": "Nouvelle catégorie de dépense « {} » créée.",
     "finances.ModePaiement": "Nouveau mode de paiement « {} » créé.",
+    "finances.Client": "Nouveau client externe « {} » créé : complétez son adresse et son NIF dans Finances → Clients.",
 }
 
 # Textes libres avec suggestions (tirées de ce qui a déjà été saisi ; + noms des prestataires pour certains)
@@ -100,6 +101,101 @@ class ReferenceLibre(forms.ModelChoiceField):
         forms.Field.validate(self, value)
 
 
+def _sans_accents(t):
+    import unicodedata
+
+    return unicodedata.normalize("NFKD", _norm(t)).encode("ascii", "ignore").decode()
+
+
+class ReferenceStricte(forms.ModelChoiceField):
+    """Saisie libre avec suggestions, mais l'élément doit exister (véhicule, chauffeur, société, utilisateur…)."""
+
+    def __init__(self, queryset, libelle=str, module_url=None, *args, **kwargs):
+        for k in ("empty_label", "limit_choices_to", "to_field_name", "blank"):
+            kwargs.pop(k, None)
+        super().__init__(queryset, *args, **kwargs)
+        self.libelle = libelle
+        self.module_url = module_url
+        self.widget = SaisieAvecSuggestions([libelle(o) for o in queryset.all()[:500]])
+
+    def prepare_value(self, value):
+        if isinstance(value, models.Model):
+            return self.libelle(value)
+        if value not in (None, ""):
+            try:
+                return self.libelle(self.queryset.get(pk=value))
+            except (self.queryset.model.DoesNotExist, ValueError, TypeError):
+                return value
+        return ""
+
+    def to_python(self, value):
+        texte = " ".join(str(value or "").split())
+        if not texte:
+            return None
+        if texte.isdigit():
+            o = self.queryset.filter(pk=int(texte)).first()
+            if o:
+                return o
+        t = _sans_accents(texte)
+        objets = list(self.queryset.all()[:5000])
+        for o in objets:  # libellé exact (avec ou sans l'état, ex. « — Hors service (HS) »)
+            if t in (_sans_accents(self.libelle(o)), _sans_accents(str(o))):
+                return o
+        Model = self.queryset.model
+        for cle in ("immatriculation", "matricule", "sigle", "username", "numero", "nom"):
+            try:
+                Model._meta.get_field(cle)
+            except Exception:
+                continue
+            o = self.queryset.filter(**{f"{cle}__iexact": texte}).first()
+            if o:
+                return o
+        debut = [o for o in objets if _sans_accents(str(o)).startswith(t) or _sans_accents(self.libelle(o)).startswith(t)]
+        if len(debut) == 1:  # « 5548 TBF » pour « 5548 TBF — Mitsubishi L200 »
+            return debut[0]
+        if len(debut) > 1:
+            raise forms.ValidationError(f"Plusieurs résultats pour « {texte} » : choisissez la bonne suggestion dans la liste.")
+        nom = Model._meta.verbose_name
+        raise forms.ValidationError(f"« {texte} » n'existe pas dans les {Model._meta.verbose_name_plural} : choisissez une "
+                                    f"suggestion, ou créez d'abord ce {nom} dans son menu.")
+
+    def validate(self, value):
+        forms.Field.validate(self, value)
+
+
+class ChoixTexte(forms.TypedChoiceField):
+    """Liste fixe (statut, type de course…) présentée comme une saisie avec suggestions."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.widget = SaisieAvecSuggestions([str(l) for k, l in self.choices if k not in (None, "")])
+
+    def prepare_value(self, value):
+        for k, l in self.choices:
+            if str(k) == str(value) and k not in (None, ""):
+                return str(l)
+        return value or ""
+
+    def to_python(self, value):
+        texte = " ".join(str(value or "").split())
+        if not texte:
+            return ""
+        t = _sans_accents(texte)
+        for k, l in self.choices:
+            nl = _sans_accents(l)
+            dedans = nl[nl.find("(") + 1:nl.find(")")] if "(" in nl and ")" in nl else None
+            if k not in (None, "") and t in (_sans_accents(k), nl, dedans):
+                return k
+        debut = [k for k, l in self.choices if k not in (None, "") and _sans_accents(l).startswith(t)]
+        if len(debut) == 1:
+            return debut[0]
+        possibles = " / ".join(str(l) for k, l in self.choices if k not in (None, ""))
+        raise forms.ValidationError(f"« {texte} » n'est pas possible ici. Choisissez parmi : {possibles}.")
+
+    def valid_value(self, value):
+        return any(str(k) == str(value) for k, l in self.choices)
+
+
 def appliquer(form):
     """Remplace les listes de référence par des saisies libres et ajoute les suggestions aux textes."""
     model = form._meta.model
@@ -116,6 +212,20 @@ def appliquer(form):
                                      initial=champ.initial)
             nouveau.widget.attrs.update(champ.widget.attrs)
             nouveau.widget.attrs.setdefault("placeholder", "Choisir ou écrire…")
+            form.fields[nom] = nouveau
+        elif isinstance(champ, forms.ModelChoiceField) and not isinstance(champ, forms.ModelMultipleChoiceField) and f.is_relation:
+            libelle = getattr(champ, "label_from_instance", str)
+            nouveau = ReferenceStricte(champ.queryset, libelle, required=champ.required, label=champ.label,
+                                       help_text=champ.help_text or "Tapez quelques lettres puis choisissez dans les suggestions.",
+                                       initial=champ.initial)
+            nouveau.widget.attrs.update(champ.widget.attrs)
+            nouveau.widget.attrs.setdefault("placeholder", "Tapez pour chercher…")
+            form.fields[nom] = nouveau
+        elif isinstance(champ, forms.TypedChoiceField) and getattr(f, "choices", None) and not isinstance(champ, ChoixTexte):
+            nouveau = ChoixTexte(choices=champ.choices, coerce=champ.coerce, empty_value=champ.empty_value,
+                                 required=champ.required, label=champ.label, help_text=champ.help_text, initial=champ.initial)
+            nouveau.widget.attrs.update(champ.widget.attrs)
+            nouveau.widget.attrs.setdefault("placeholder", "Choisir…")
             form.fields[nom] = nouveau
         elif nom in TEXTES_SUGGERES and isinstance(champ, forms.CharField) and not isinstance(champ.widget, forms.Textarea):
             valeurs = [v for v in model.objects.exclude(**{f"{nom}__in": ["", None]}).values_list(nom, flat=True)
