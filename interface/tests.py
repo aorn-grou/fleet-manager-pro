@@ -373,3 +373,32 @@ class WhatsApp(Interface):
         self.assertContains(r, 'value="Antsirabe"')
         self.assertContains(r, "Compris dans le message")
         self.assertContains(r, "Envoyé par : Hery")
+
+
+class ChoixVehiculeMoto(Interface):
+    def test_choix_vehicule_ou_moto(self):
+        from maintenance.models import Entretien, TypeEntretien
+
+        moto_cat = CategorieVehicule.objects.create(nom="Moto")
+        moto = Vehicule.objects.create(code="M1", marque="Yamaha", modele="DT", categorie=moto_cat, immatriculation="1111 TAB",
+                                       type_carburant=TypeCarburant.objects.get(nom="Essence"), capacite_reservoir=12)
+        t = TypeEntretien.objects.get(nom="Vidange")
+        Entretien.objects.create(vehicule=moto, type_entretien=t)
+        Entretien.objects.create(vehicule=self.v, type_entretien=t)
+        r = self.client.get("/m/entretiens/")
+        self.assertContains(r, "choix-engin")
+        self.assertContains(r, "1111 TAB")
+        self.assertContains(r, "1234 TBA")
+        r = self.client.get("/m/entretiens/?engin=moto")
+        self.assertContains(r, "1111 TAB")
+        self.assertNotContains(r, "1234 TBA")
+        self.assertContains(r, "?engin=moto")
+        r = self.client.get("/m/entretiens/?engin=voiture")
+        self.assertNotContains(r, "1111 TAB")
+        self.assertContains(r, "1234 TBA")
+        r = self.client.get("/m/entretiens/nouveau/?engin=moto")
+        self.assertContains(r, "(moto)")
+        self.assertContains(r, "1111 TAB")
+        self.assertNotContains(r, "1234 TBA")
+        self.assertNotContains(self.client.get("/m/vehicules/"), "choix-engin")
+        self.assertEqual(self.client.get("/m/entretiens/exporter-pdf/?engin=moto").status_code, 200)

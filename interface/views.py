@@ -52,6 +52,9 @@ def filtrer_liste(request, module):
         qs = qs.filter(**module.filtre_defaut)
     if module.tri:
         qs = qs.order_by(*module.tri)
+    from . import engins
+
+    qs = engins.filtrer(qs, module, engins.engin_demande(request))
     q = request.GET.get("q", "").strip()
     if q and module.recherche:
         cond = Q()
@@ -89,10 +92,25 @@ def liste(request, cle):
     lignes = [{"pk": o.pk, "cellules": [valeur(o, c) for c in module.colonnes]} for o in page]
     from django.http import QueryDict
     params = QueryDict(mutable=True)
-    for k in ["q"] + list(module.filtres):
+    for k in ["q", "engin"] + list(module.filtres):
         if request.GET.get(k):
             params[k] = request.GET[k]
+    from . import engins
+
+    engin = engins.engin_demande(request)
+    choix_engins = None
+    if engins.a_le_choix(module):
+        base = params.copy()
+        base.pop("engin", None)
+        base.pop("page", None)
+        choix_engins = []
+        for cle_e, (lib, ic) in [("", ("Tous", "layers"))] + list(engins.ENGINS.items()):
+            p = base.copy()
+            if cle_e:
+                p["engin"] = cle_e
+            choix_engins.append({"libelle": lib, "icone": ic, "url": "?" + p.urlencode(), "actif": cle_e == engin})
     return render(request, "interface/liste.html", {
+        "choix_engins": choix_engins, "engin": engin,
         "module": module, "titre": module.titre, "lignes": lignes, "page": page, "total": total, "q": q,
         "entetes": [libelle_champ(model, c) for c in module.colonnes], "filtres": filtres,
         "params": params.urlencode(), "peut_ajouter": not module.lecture_seule and request.user.has_perm(module.perm("add")),
@@ -195,7 +213,12 @@ def editer(request, cle, pk=None):
             from .whatsapp import CLE_SESSION
 
             initial.update(request.session.pop(CLE_SESSION, {}))
-    form = styliser(Form(request.POST or None, request.FILES or None, instance=obj, initial=initial))
+    from . import engins
+
+    engin = engins.engin_demande(request)
+    form = Form(request.POST or None, request.FILES or None, instance=obj, initial=initial)
+    engins.restreindre(form, engin)
+    form = styliser(form)
     jeux = []
     for i, (t, FS) in enumerate(jeux_de_lignes(module)):
         kwargs = {}
@@ -247,7 +270,7 @@ def editer(request, cle, pk=None):
             messages.error(request, _resume_erreurs(form, jeux))
     return render(request, "interface/formulaire.html", {
         "module": module, "form": form, "obj": obj, "jeux": jeux,
-        "titre": f"Modifier « {obj} »" if obj else ("Nouvelle moto" if module.cle == "motos" else f"Nouveau — {module.model._meta.verbose_name}"),
+        "titre": f"Modifier « {obj} »" if obj else ("Nouvelle moto" if module.cle == "motos" else f"Nouveau — {module.model._meta.verbose_name}" + {"moto": " (moto)", "voiture": " (véhicule)"}.get(engin, "")),
     })
 
 

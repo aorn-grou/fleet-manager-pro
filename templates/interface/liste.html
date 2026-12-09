@@ -8,11 +8,14 @@
     {% if peut_ajouter %}<a class="btn btn-excel" href="{% url 'importer' module.cle %}" title="Ajouter plusieurs éléments d'un coup depuis un fichier Excel"><i data-lucide="file-up"></i>Importer Excel / PDF</a>
     {% if module.cle == "demandes" %}<a class="btn btn-wa" href="{% url 'whatsapp' %}" title="Collez un message WhatsApp : la demande se remplit toute seule"><i data-lucide="message-circle"></i>Créer depuis WhatsApp</a>{% endif %}
     {% if module.cle == "vehicules" %}<a class="btn" href="{% url 'nouveau' 'motos' %}" title="Ajouter une moto : le type « Moto » et 2 places sont déjà remplis"><i data-lucide="bike"></i>Ajouter une moto</a>{% endif %}
-    <a class="btn btn-primaire" href="{% url 'nouveau' module.cle %}"><i data-lucide="plus"></i>{% if module.cle == "motos" %}Ajouter une moto{% else %}Ajouter{% endif %}</a>{% endif %}
+    <a class="btn btn-primaire" href="{% url 'nouveau' module.cle %}{% if engin %}?engin={{ engin }}{% endif %}"><i data-lucide="plus"></i>{% if engin == "moto" %}Ajouter (moto){% elif module.cle == "motos" %}Ajouter une moto{% else %}Ajouter{% endif %}</a>{% endif %}
   </div>
 </div>
+{% if choix_engins %}<div class="choix-engin" role="tablist" aria-label="Véhicules ou motos">
+  {% for c in choix_engins %}<a class="{% if c.actif %}actif{% endif %}" href="{{ c.url }}" role="tab"><i data-lucide="{{ c.icone }}"></i>{{ c.libelle }}</a>{% endfor %}
+</div>{% endif %}
 <div class="carte">
-  <form class="barre-filtres" method="get">
+  <form class="barre-filtres" method="get">{% if engin %}<input type="hidden" name="engin" value="{{ engin }}">{% endif %}
     <div class="champ-recherche"><i data-lucide="search"></i><input class="inp" name="q" value="{{ q }}" placeholder="Rechercher…"></div>
     {% for f in filtres %}
     <select class="inp sel" name="{{ f.nom }}" onchange="this.form.submit()">
