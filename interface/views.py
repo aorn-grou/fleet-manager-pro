@@ -164,6 +164,19 @@ def _resume_erreurs(form, jeux=()):
     return " · ".join(lignes[:2]) + (f" (et {reste} autre{'s' if reste > 1 else ''} erreur{'s' if reste > 1 else ''} en rouge)" if reste > 0 else "")
 
 
+def _valeurs_moto():
+    """Valeurs proposées pour une nouvelle moto : type « Moto » (créé au besoin, permis A) et 2 places."""
+    from parc.models import CategoriePermis, CategorieVehicule
+
+    cat = CategorieVehicule.objects.filter(nom__iexact="moto").first()
+    if not cat:
+        cat = CategorieVehicule.objects.create(nom="Moto", permis_requis=CategoriePermis.objects.filter(code="A").first())
+    from parc.models import TypeCarburant
+
+    essence = TypeCarburant.objects.filter(nom__iexact="essence").first()
+    return {"categorie": cat.pk, "nb_places": 2, **({"type_carburant": essence.pk} if essence else {})}
+
+
 @login_required
 def editer(request, cle, pk=None):
     module = _module(cle, request, "change" if pk else "add")
@@ -176,6 +189,8 @@ def editer(request, cle, pk=None):
         for champ in ("demandeur", "evaluateur", "responsable", "responsable_suivi"):
             if champ in Form.base_fields:
                 initial[champ] = request.user.pk
+        if module.cle == "motos":
+            initial.update(_valeurs_moto())
     form = styliser(Form(request.POST or None, request.FILES or None, instance=obj, initial=initial))
     jeux = []
     for i, (t, FS) in enumerate(jeux_de_lignes(module)):
@@ -228,7 +243,7 @@ def editer(request, cle, pk=None):
             messages.error(request, _resume_erreurs(form, jeux))
     return render(request, "interface/formulaire.html", {
         "module": module, "form": form, "obj": obj, "jeux": jeux,
-        "titre": f"Modifier « {obj} »" if obj else f"Nouveau — {module.model._meta.verbose_name}",
+        "titre": f"Modifier « {obj} »" if obj else ("Nouvelle moto" if module.cle == "motos" else f"Nouveau — {module.model._meta.verbose_name}"),
     })
 
 

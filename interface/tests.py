@@ -196,6 +196,22 @@ class Interface(TestCase):
         avoir = Facture.objects.get(est_avoir=True)
         self.assertEqual(avoir.total, -90000)
 
+    def test_motos(self):
+        r = self.client.get("/m/vehicules/")
+        self.assertContains(r, "Ajouter une moto")
+        r = self.client.get("/m/motos/nouveau/")
+        self.assertContains(r, 'value="Moto"')
+        moto = CategorieVehicule.objects.get(nom="Moto")
+        self.assertEqual(moto.permis_requis.code, "A")
+        r = self.client.post("/m/motos/nouveau/", {"marque": "Yamaha", "modele": "DT 125", "categorie": "Moto",
+                             "immatriculation": "1111 TAB", "type_carburant": "Essence", "capacite_reservoir": "12",
+                             "nb_places": "2", "km_initial": "0", "km_actuel": "0", "etat_general": "Bon", "statut": "Disponible"})
+        self.assertEqual(r.status_code, 302, r.content.decode()[:3000] if r.status_code != 302 else "")
+        r = self.client.get("/m/motos/")
+        self.assertContains(r, "1111 TAB")
+        self.assertNotContains(r, "1234 TBA")
+        self.assertContains(self.client.get("/m/vehicules/"), "1111 TAB")
+
     def test_pdf_export_et_import(self):
         import io
         from django.core.files.uploadedfile import SimpleUploadedFile
