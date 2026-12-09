@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 """Tests de la nouvelle interface : toutes les pages s'ouvrent, actions métier, droits."""
 from datetime import timedelta
 from decimal import Decimal
@@ -82,6 +83,10 @@ class Interface(TestCase):
         self.assertEqual(d.statut, "annulee")
         self.assertEqual(self.v.statut, "disponible")
         self.assertFalse(d.reservations.filter(statut="active").exists())
+        from deplacements.models import Deplacement
+        dep = Deplacement(demande=d, vehicule=self.v, depart_reel=timezone.now(), km_depart=0)
+        with self.assertRaises(ValidationError):
+            dep.full_clean()  # pas de départ sur une course annulée
 
     def test_consommation_calculee(self):
         from carburant.models import Ravitaillement

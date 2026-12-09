@@ -211,6 +211,12 @@ class Deplacement(Horodatage):
         return f"{self.vehicule.immatriculation} — {localtime(self.depart_reel):%d/%m/%Y}"
 
     def clean(self):
+        if self._state.adding and self.demande_id and self.demande.statut not in ("approuvee", "reservee"):
+            raise ValidationError({"demande": f"La demande {self.demande.numero} est « {self.demande.get_statut_display()} » : "
+                                              "seule une demande approuvée ou réservée peut partir."})
+        if self._state.adding and self.vehicule_id and not self.vehicule.utilisable and self.vehicule.statut != "reserve":
+            raise ValidationError({"vehicule": f"Le véhicule {self.vehicule.immatriculation} est « {self.vehicule.get_statut_display()} » : "
+                                               "il ne peut pas partir."})
         if self.km_retour is not None and self.km_retour < self.km_depart:
             raise ValidationError({"km_retour": "Le kilométrage de retour est inférieur au kilométrage de départ : vérifiez la saisie."})
         if self.retour_reel and self.retour_reel <= self.depart_reel:
