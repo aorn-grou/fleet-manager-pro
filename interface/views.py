@@ -215,6 +215,10 @@ def editer(request, cle, pk=None):
                         nouvel.calculer()
                         nouvel.save()
                 messages.success(request, f"« {nouvel} » enregistré.")
+                from .champs import creations
+
+                for m in creations(form):
+                    messages.info(request, m)
                 for alerte in getattr(nouvel, "avertissements", lambda: [])():
                     messages.warning(request, alerte)
                 return redirect("fiche", cle=cle, pk=nouvel.pk)

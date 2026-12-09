@@ -122,7 +122,7 @@ MODULES = [
       ["numero", "client__nom", "societe_emettrice__sigle", "societe_cliente__sigle", "societe_emettrice__nom", "societe_cliente__nom"],
       ["statut", "societe_emettrice", "societe_cliente"],
       exclure=["statut"], lignes=[("finances.LigneFacture", "facture", ["description", "deplacement", "quantite", "prix_unitaire"])],
-      actions=["valider_facture"], sous_titre="Émise au nom d'une société, facturée à une autre · numéro définitif à la validation"),
+      actions=["valider_facture", "annuler_facture", "creer_avoir"], sous_titre="Émise au nom d'une société, facturée à une autre · numéro définitif à la validation"),
     M("paiements", "finances.Paiement", "Paiements", "wallet",
       ["reference", "date", "facture", "montant", "mode", "statut"], ["reference", "facture__numero"], ["statut", "mode"]),
     M("depenses", "finances.Depense", "Dépenses", "banknote",

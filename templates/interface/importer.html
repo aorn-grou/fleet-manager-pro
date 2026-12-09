@@ -24,7 +24,7 @@
     <div><b>{{ nb_ok }} ligne{{ nb_ok|pluralize }} prête{{ nb_ok|pluralize }} à importer</b>{% if nb_ko %} · <b>{{ nb_ko }} ligne{{ nb_ko|pluralize }} avec des erreurs</b> (elles seront ignorées : corrigez-les dans Excel puis réimportez-les){% endif %}.</div></div>
   <div class="table-zone"><table class="tab"><thead><tr><th>Ligne Excel</th><th>Aperçu</th><th>Résultat</th></tr></thead><tbody>
     {% for r in resultats %}<tr style="cursor:default"><td>{{ r.ligne }}</td><td>{{ r.apercu|default:"—" }}</td>
-      <td>{% if r.erreurs %}<span class="badge badge-rouge">À corriger</span><ul style="margin:6px 0 0;padding-left:18px;color:var(--rouge)">{% for e in r.erreurs %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<span class="badge badge-vert">Prête</span>{% endif %}</td></tr>{% endfor %}
+      <td>{% if r.erreurs %}<span class="badge badge-rouge">À corriger</span><ul style="margin:6px 0 0;padding-left:18px;color:var(--rouge)">{% for e in r.erreurs %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<span class="badge badge-vert">Prête</span>{% endif %}{% if r.notes %}<ul style="margin:6px 0 0;padding-left:18px;color:#B45309">{% for n in r.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
   {% endif %}
   <div style="display:flex;gap:12px;margin-top:18px;flex-wrap:wrap">

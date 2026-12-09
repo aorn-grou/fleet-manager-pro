@@ -123,14 +123,16 @@ class Interface(TestCase):
         flux = io.BytesIO(); wb.save(flux)
         fichier = SimpleUploadedFile("parc.xlsx", flux.getvalue())
         r = self.client.post("/m/vehicules/importer/", {"fichier": fichier})
-        self.assertContains(r, "2 lignes prêtes")
-        self.assertContains(r, "introuvable")
+        self.assertContains(r, "3 lignes prêtes")  # « Inconnu » : nouveau type de véhicule créé à l'importation
+        self.assertContains(r, "sera créé")
+        from parc.models import CategorieVehicule
+        self.assertFalse(CategorieVehicule.objects.filter(nom="Inconnu").exists())  # rien créé pendant la vérification
         self.assertFalse(Vehicule.objects.filter(immatriculation="5548 TBF").exists())  # rien avant confirmation
         lot = r.context["lot"]
         r = self.client.post("/m/vehicules/importer/", {"etape": "confirmer", "lot": lot.pk}, follow=True)
         self.assertTrue(Vehicule.objects.filter(immatriculation="5548 TBF", statut="disponible").exists())
         self.assertTrue(Vehicule.objects.filter(immatriculation="8857 TBR", statut="immobilise").exists())
-        self.assertFalse(Vehicule.objects.filter(immatriculation="0000 AAA").exists())
+        self.assertTrue(Vehicule.objects.filter(immatriculation="0000 AAA", categorie__nom="Inconnu").exists())
 
     def test_centre_import_classeur_terrain(self):
         import io
@@ -167,6 +169,27 @@ class Interface(TestCase):
         self.assertNotIn("1847", str(carte.__dict__))
         r = self.client.get("/import-export/tout/")
         self.assertIn("Cartes carburant", load_workbook(io.BytesIO(r.content)).sheetnames)
+
+    def test_facture_manuelle_annulation_avoir(self):
+        from core.models import Societe
+        from finances.models import Facture, LigneFacture, ModePaiement, Paiement
+        imm, _ = Societe.objects.get_or_create(sigle="IMM", defaults={"nom": "Institut Médical de Madagascar"})
+        mmt, _ = Societe.objects.get_or_create(sigle="MMT", defaults={"nom": "Madagascar Medical Technology"})
+        f = Facture.objects.create(societe_emettrice=imm, societe_cliente=mmt)
+        LigneFacture.objects.create(facture=f, description="Location L200 une journée", quantite=1, prix_unitaire=150000)
+        self.client.post(f"/m/factures/{f.pk}/action/valider_facture/")
+        f.refresh_from_db(); self.assertTrue(f.numero.startswith("FAC-IMM-"))
+        self.client.post(f"/m/factures/{f.pk}/action/annuler_facture/", {"motif": "Mauvais montant"})
+        f.refresh_from_db(); self.assertEqual(f.statut, "annulee")
+        g = Facture.objects.create(societe_emettrice=imm, societe_cliente=mmt)
+        LigneFacture.objects.create(facture=g, description="Course", quantite=1, prix_unitaire=90000)
+        g.valider(self.admin)
+        mode = ModePaiement.objects.first() or ModePaiement.objects.create(nom="Espèces")
+        Paiement.objects.create(facture=g, montant=90000, mode=mode)
+        g.refresh_from_db(); self.assertEqual(g.statut, "payee")
+        r = self.client.post(f"/m/factures/{g.pk}/action/creer_avoir/", {"motif": "Course annulée par le client"}, follow=True)
+        avoir = Facture.objects.get(est_avoir=True)
+        self.assertEqual(avoir.total, -90000)
 
     def test_creation_par_formulaire(self):
         r = self.client.post("/m/clients/nouveau/", {"nom": "Direction technique", "actif": "on"})

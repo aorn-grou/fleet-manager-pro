@@ -198,8 +198,35 @@ def valider_facture(request, f):
     return f"Facture validée sous le numéro {f.numero}."
 
 
+def annuler_facture(request, f):
+    """Facture validée mais fausse, sans paiement : annulée (tracée), la course redevient facturable."""
+    f.annuler(request.user, request.POST.get("motif", "").strip())
+    for ligne in f.lignes.filter(deplacement__isnull=False).select_related("deplacement__demande"):
+        d = ligne.deplacement.demande
+        if d and d.statut == "facturee":
+            d.statut = "retour"
+            d.save(update_fields=["statut", "modifie_le"])
+    return f"Facture {f.numero} annulée. Vous pouvez préparer une nouvelle facture corrigée."
+
+
+def creer_avoir(request, f):
+    """Facture déjà payée (en partie) : un avoir en brouillon reprend les lignes en négatif."""
+    motif = request.POST.get("motif", "").strip()
+    if not motif:
+        raise ValidationError("Écrivez la raison de l'avoir dans la case « Motif ».")
+    avoir = f.creer_avoir(request.user, motif)
+    request.session["fm_facture_creee"] = avoir.pk
+    return "Avoir préparé en brouillon : vérifiez-le puis validez-le."
+
+
 A = Action
 ACTIONS = {a.nom: a for a in [
+    A("annuler_facture", "Annuler la facture", "ban", "danger", "finances.change_facture",
+      lambda o: o.statut not in ("brouillon", "annulee") and not o.montant_paye, annuler_facture, motif=True,
+      confirmation="Annuler cette facture ? Elle restera visible, marquée « Annulée »."),
+    A("creer_avoir", "Faire un avoir", "undo-2", "danger", "finances.change_facture",
+      lambda o: o.statut not in ("brouillon", "annulee") and not o.est_avoir and o.montant_paye, creer_avoir, motif=True,
+      confirmation="Préparer un avoir sur cette facture ?"),
     A("soumettre_demande", "Envoyer pour validation", "send", "primaire", "deplacements.change_demandedeplacement",
       lambda o: o.statut == "brouillon", soumettre_demande),
     A("approuver_demande", "Approuver", "check", "succes", "deplacements.change_demandedeplacement",

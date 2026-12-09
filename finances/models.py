@@ -129,7 +129,7 @@ class Facture(Horodatage):
         ht = self.lignes.aggregate(t=Sum("montant"))["t"] or ZERO
         if self.statut == "brouillon":
             self.taux_taxe = self.taxe.taux if self.taxe else ZERO
-        base = max(ht - self.remise, ZERO)
+        base = (ht - self.remise) if self.est_avoir else max(ht - self.remise, ZERO)  # un avoir est négatif
         self.montant_ht = ht
         self.montant_taxe = arrondi(base * self.taux_taxe / 100)
         self.total = base + self.montant_taxe

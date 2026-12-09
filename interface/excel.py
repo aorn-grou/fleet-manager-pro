@@ -24,7 +24,8 @@ from openpyxl.utils import get_column_letter
 
 from core.models import JournalActivite, LotImportation
 
-from .outils import formulaire
+from .champs import CREABLES
+from .outils import formulaire, styliser
 
 ENTETE = PatternFill("solid", fgColor="1E3A8A")
 OBLIG = PatternFill("solid", fgColor="B91C1C")
@@ -230,6 +231,8 @@ def _convertir(f, v):
         return pks, None
     if f.is_relation:
         o = _trouver_objet(f.related_model, v)
+        if not o and f.related_model._meta.label in CREABLES:
+            return " ".join(str(v).split()), None  # nouvelle valeur : créée à l'importation (ex. « Mini bus »)
         return (o.pk, None) if o else (None, f"« {v} » introuvable dans {f.related_model._meta.verbose_name_plural}")
     if f.choices:
         nv = _norm(v)
@@ -428,11 +431,16 @@ def _valider(module, grille, entete, index, user, deduit=None):
                 if d not in (None, ""):
                     donnees[nom] = d.pk if isinstance(d, models.Model) else d
         if not erreurs:
-            form = Form(data=_querydict(donnees))
-            if not form.is_valid():
-                for champ, errs in form.errors.items():
-                    lib = _libelle(module.model._meta.get_field(champ)) if champ != "__all__" else "Ligne"
-                    erreurs += [f"{lib} : {e}" for e in errs]
+            with transaction.atomic():  # vérification seulement : rien ne reste en base (même les nouvelles valeurs)
+                form = styliser(Form(data=_querydict(donnees)))
+                if not form.is_valid():
+                    for champ, errs in form.errors.items():
+                        lib = _libelle(module.model._meta.get_field(champ)) if champ != "__all__" else "Ligne"
+                        erreurs += [f"{lib} : {e}" for e in errs]
+                else:
+                    from .champs import creations
+                    notes += [m.split(" créé")[0] + " sera créé" for m in creations(form)]
+                transaction.set_rollback(True)
         resultats.append({"ligne": n, "donnees": donnees, "erreurs": erreurs, "notes": notes,
                           "apercu": " · ".join(str(valeurs[i]) for i in list(index.values())[:3]
                                                if i < len(valeurs) and valeurs[i] not in (None, ""))})
@@ -506,7 +514,7 @@ def importer(request, cle):
         for r in resultats:
             if r["erreurs"]:
                 continue
-            form = Form(data=_querydict(r["donnees"]))
+            form = styliser(Form(data=_querydict(r["donnees"])))
             try:
                 with transaction.atomic():
                     if form.is_valid():
@@ -645,7 +653,7 @@ def centre(request):
                 for r in fe["resultats"]:
                     if r["erreurs"]:
                         continue
-                    form = Form(data=_querydict(r["donnees"]))
+                    form = styliser(Form(data=_querydict(r["donnees"])))
                     try:
                         with transaction.atomic():
                             if form.is_valid():

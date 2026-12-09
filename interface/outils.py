@@ -86,8 +86,14 @@ def _libelle_vehicule(v):
     return f"{v}{etat}"
 
 
+# --------------------------------------------------------------------------- saisie libre avec suggestions
 def styliser(form):
     from parc.models import Vehicule
+
+    from .champs import appliquer
+
+    if hasattr(form, "_meta"):
+        appliquer(form)
 
     for nom, champ in form.fields.items():
         if isinstance(champ, forms.ModelChoiceField) and getattr(champ.queryset, "model", None) is Vehicule:
