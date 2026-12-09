@@ -11,6 +11,7 @@
         <button class="btn btn-{{ a.style }}" type="submit"><i data-lucide="{{ a.icone }}"></i>{{ a.libelle }}</button>
       </form>
     {% endfor %}
+    {% if module.cle == "vehicules" or module.cle == "motos" %}<a class="btn btn-excel" href="{% url 'fiche_suivi' obj.pk %}"><i data-lucide="file-spreadsheet"></i>Fiche de suivi Excel</a>{% endif %}
     {% if module.cle == "factures" %}<a class="btn" href="{% url 'facture_imprimer' obj.pk %}" target="_blank"><i data-lucide="printer"></i>Imprimer / PDF</a>{% endif %}
     {% if modifiable %}<a class="btn" href="{% url 'modifier' module.cle obj.pk %}"><i data-lucide="pencil"></i>Modifier</a>{% endif %}
     {% if supprimable %}<form method="post" action="{% url 'supprimer' module.cle obj.pk %}" data-confirmer="Supprimer définitivement « {{ obj }} » ?">{% csrf_token %}<button class="btn btn-danger" type="submit" title="Supprimer"><i data-lucide="trash-2"></i></button></form>{% endif %}

@@ -1,0 +1,21 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Dossier du parc (Excel)</h1>
+  <p>Le classeur Excel du client, regénéré tout seul à partir des données du logiciel : mêmes feuilles, mêmes colonnes, classement, totaux et calculs automatiques.</p></div></div>
+<form method="post" class="anti-double">{% csrf_token %}
+<div class="carte" style="margin-bottom:16px"><div class="carte-corps" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
+  <div><label>Solde des cartes au</label><input class="inp" type="date" name="jour" value="{{ jour|date:'Y-m-d' }}"></div>
+  <div><label>Mois (courses, prises de carburant)</label><input class="inp" type="month" name="mois" value="{{ mois_val }}"></div>
+</div></div>
+<div class="carte"><div class="carte-tete"><h2><i data-lucide="sheet"></i>Feuilles à mettre dans le fichier</h2></div>
+  <div class="carte-corps" style="display:grid;gap:10px">
+  {% for cle, nom, aide in feuilles %}
+    <label style="display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--bord,#e4e7ec);border-radius:12px">
+      <input type="checkbox" name="feuilles" value="{{ cle }}" checked style="margin-top:4px">
+      <span><b>{{ nom }}</b><br><small style="color:var(--doux)">{{ aide }}</small></span></label>
+  {% endfor %}
+  <div class="encart info"><i data-lucide="info"></i><div>La fiche de suivi d'un véhicule (SUIVI CARBURANT + SUIVI ENTRETIEN) se télécharge depuis la fiche du véhicule : bouton <b>Fiche de suivi Excel</b>. L'état carburant au format TOTAL avec le chèque est dans <a href="{% url 'etat_carburant' %}">Carburant → État carburant du mois</a>.</div></div>
+  <div><button class="btn btn-excel" type="submit"><i data-lucide="file-spreadsheet"></i>Télécharger le dossier Excel</button></div>
+</div></div>
+</form>
+{% endblock %}

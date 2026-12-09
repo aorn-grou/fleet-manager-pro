@@ -287,7 +287,7 @@ SYNONYMES = {  # noms de colonnes utilisés dans les fichiers du terrain (normal
     "vehicules": {"modele": ["vehicules", "vehicule", "modele", "nom du vehicule"], "societe": ["vehicule a la charge de", "societe",
                   "proprietaire", "societe proprietaire"], "statut": ["etat du vehicule", "etat"], "observations": ["note", "notes"],
                   "immatriculation": ["immatriculation", "immat"]},
-    "chauffeurs": {"telephone": ["contact", "tel", "telephone"], "societe": ["societe", "employeur"], "nom": ["nom", "nom et prenom"]},
+    "chauffeurs": {"fonction": ["fonction", "poste", "role"], "telephone": ["contact", "tel", "telephone"], "societe": ["societe", "employeur"], "nom": ["nom", "nom et prenom"]},
     "cartes": {"numero": ["numero carte", "n carte", "numero de carte", "carte"], "vehicule": ["immatriculation", "vehicule"],
                "porteur": ["porteur"], "solde_initial": ["solde", "solde restante", "solde actuel"],
                "montant_recharge_habituel": ["montant de rechargement", "montant recharge", "rechargement"]},
@@ -426,6 +426,8 @@ def _valider(module, grille, entete, index, user, deduit=None):
                     donnees[nom] = val
             elif nom in ("demandeur", "evaluateur", "responsable", "responsable_suivi"):
                 donnees[nom] = user.pk
+            if nom not in donnees and isinstance(f, models.BooleanField) and f.has_default() and f.get_default() is True:
+                donnees[nom] = True  # case absente du fichier : « actif » reste coché (sinon tout serait importé désactivé)
             if nom not in donnees and f.has_default() and not isinstance(f, models.BooleanField) and not f.many_to_many:
                 d = f.get_default()
                 if d not in (None, ""):

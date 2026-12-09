@@ -48,7 +48,7 @@ MODULES = [
       filtre_defaut={"categorie__nom__icontains": "moto"},
       sous_titre="Les motos du parc (elles apparaissent aussi dans Véhicules)"),
     M("chauffeurs", "parc.Chauffeur", "Chauffeurs", "id-card",
-      ["matricule", "nom", "prenom", "societe", "telephone", "statut", "date_expiration_permis"],
+      ["matricule", "nom", "prenom", "societe", "telephone", "fonction", "statut", "date_expiration_permis"],
       ["matricule", "nom", "prenom", "numero_permis", "telephone", "societe__sigle"], ["societe", "statut"],
       sous_titre="Conducteurs, permis et disponibilités"),
     M("affectations", "parc.AffectationChauffeur", "Affectations", "link",
@@ -176,6 +176,7 @@ MENU = [
     ("Maintenance", ["entretiens", "planning-entretien", "incidents", "visites", "assurances", "prestataires", "documents"]),
     ("Finances", ["factures", "paiements", "depenses", "clients"]),
     ("Administration", ["societes", ("Import / Export Excel et PDF", "file-spreadsheet", "url:/import-export/"),
+                        ("Dossier du parc (Excel)", "folder-down", "url:/dossier-parc/"),
                         ("Utilisateurs et rôles", "users", "url:/utilisateurs/"), "journal",
                         ("Paramètres", "settings", "url:/parametres/")]),
 ]

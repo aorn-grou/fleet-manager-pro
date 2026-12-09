@@ -163,6 +163,7 @@ class Chauffeur(Horodatage):
     photo = models.ImageField(upload_to="chauffeurs/", blank=True)
     date_naissance = models.DateField(null=True, blank=True)
     telephone = models.CharField("téléphone", max_length=40, blank=True)
+    fonction = models.CharField(max_length=120, blank=True, help_text="Ex. : AMBULANCIER garde 24h, COURSIER, CHAUFFEUR CAMION, DIRECTION.")
     adresse = models.TextField(blank=True)
     date_recrutement = models.DateField(null=True, blank=True)
     numero_permis = models.CharField("numéro du permis", max_length=40, unique=True, null=True, blank=True,

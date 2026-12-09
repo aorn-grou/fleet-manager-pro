@@ -453,3 +453,56 @@ class EtatCarburant(TestCase):
         self.assertIn("TROIS MILLIONS DEUX CENT CINQUANTE MILLE ARIARY", cheque)
         c1.refresh_from_db()
         self.assertEqual(c1.montant_recharge_habituel, 1200000)   # non retenu sans la case cochée
+
+
+class DossierParc(TestCase):
+    def setUp(self):
+        call_command("init_fleet", verbosity=0)
+        self.u = avec_question(User.objects.create_superuser("adm2", password="Parc-Auto-2026!"))
+        self.client.force_login(self.u)
+
+    def test_dossier_complet_et_fiche_de_suivi(self):
+        import datetime as dt
+        import io
+
+        from openpyxl import load_workbook
+
+        from core.models import Prestataire, Societe
+        from maintenance.models import Entretien, PoliceAssurance, TypeEntretien
+        from parc.models import Chauffeur
+
+        imm, _ = Societe.objects.get_or_create(sigle="IMM", defaults={"nom": "IMM"})
+        cat = CategorieVehicule.objects.create(nom="Voiture")
+        moto = CategorieVehicule.objects.create(nom="Moto")
+        ch = Chauffeur.objects.create(nom="SYLVAIN", societe=imm, telephone="034 39 395 30", fonction="DIRECTION")
+        Chauffeur.objects.create(nom="JONATHAN", societe=imm, fonction="Mécanicien")
+        v = Vehicule.objects.create(marque="Mitsubishi", modele="L200", categorie=cat, immatriculation="5548 TBF", societe=imm,
+                                    type_carburant=TypeCarburant.objects.get(nom="Gasoil"), capacite_reservoir=75,
+                                    chauffeur_principal=ch, statut="immobilise")
+        Vehicule.objects.create(marque="Honda", modele="Ace 125", categorie=moto, immatriculation="4407 WWT", societe=imm,
+                                type_carburant=TypeCarburant.objects.get(nom="Essence"), capacite_reservoir=12)
+        Entretien.objects.create(vehicule=v, type_entretien=TypeEntretien.objects.get(nom="Vidange"),
+                                 description="Remplacement 4 pneus", garage="BAMADA", cout_pieces=200000)
+        PoliceAssurance.objects.create(vehicule=v, compagnie="Sanlam", numero_police="P1", couverture="TR",
+                                       date_debut=dt.date(2026, 1, 7), date_expiration=dt.date(2027, 1, 6))
+        Prestataire.objects.create(nom="TOTAL", type_prestation="carburant", contacts="Mlle FANILO : 032 07 405 80\nMr MAMITIANA",
+                                   lieu="Ankorondrano")
+        self.assertContains(self.client.get("/dossier-parc/"), "VEHICULE ET ETAT")
+        r = self.client.post("/dossier-parc/", {"jour": "2026-12-09", "mois": "2026-12"})
+        wb = load_workbook(io.BytesIO(r.content))
+        self.assertEqual(wb.sheetnames, ["VEHICULE ET ETAT", "CHAUFFEUR ET COURSIER", "COURSES CONSORTIUM", "ETAT CARBURANT",
+                                         "CARTES", "SANLAM", "SANS ASSURANCE", "COLLABORATEURS"])
+        tout = lambda ws: [c.value for row in ws.iter_rows() for c in row if c.value is not None]
+        ve = tout(wb["VEHICULE ET ETAT"])
+        for attendu in ["IMM", "L200", "5548 TBF", "SYLVAIN", "HS", "Remplacement 4 pneus", "BAMADA", "MOTO", "TOTAL MOTOS :"]:
+            self.assertIn(attendu, ve)
+        ch_v = tout(wb["CHAUFFEUR ET COURSIER"])
+        self.assertIn("Chauffeur IMM", ch_v)
+        self.assertIn("Mécanicien IMM", ch_v)
+        self.assertIn(dt.datetime(2027, 1, 6), tout(wb["SANLAM"]))
+        self.assertIn("Mr MAMITIANA", tout(wb["COLLABORATEURS"]))
+        r = self.client.get(f"/vehicules/{v.pk}/fiche-suivi/")
+        fs = tout(load_workbook(io.BytesIO(r.content)).active)
+        self.assertIn("SUIVI ENTRETIEN", fs)
+        self.assertIn("BAMADA", fs)
+        self.assertContains(self.client.get(f"/m/vehicules/{v.pk}/"), "Fiche de suivi Excel")

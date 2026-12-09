@@ -22,6 +22,8 @@ def interface(request):
                     continue
                 if url == "/parametres/" and not user.has_perm("core.change_entreprise"):
                     continue
+                if url == "/dossier-parc/" and not user.has_perm("parc.view_vehicule"):
+                    continue
                 if url == "/etat-carburant/" and not user.has_perm("carburant.view_cartecarburant"):
                     continue
             else:

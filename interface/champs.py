@@ -20,7 +20,7 @@ CREABLES = {
 
 # Textes libres avec suggestions (tirées de ce qui a déjà été saisi ; + noms des prestataires pour certains)
 TEXTES_SUGGERES = ("fournisseur", "compagnie", "garage", "station", "couverture", "lieu_depart", "destination", "porteur",
-                   "marque", "modele", "couleur", "carrosserie", "contact_assureur", "organisme", "centre")
+                   "marque", "modele", "couleur", "carrosserie", "contact_assureur", "organisme", "centre", "fonction")
 AVEC_PRESTATAIRES = ("fournisseur", "compagnie", "garage", "station")
 
 
