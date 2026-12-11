@@ -1,0 +1,16 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' 'paiements' %}">Paiements</a><i data-lucide="chevron-right" style="width:14px"></i><a href="{% url 'fiche' 'factures' f.pk %}">{{ f }}</a><i data-lucide="chevron-right" style="width:14px"></i><span>{{ titre }}</span></div>
+<div class="entete"><div><h1>{{ titre }}</h1><p>{{ aide }}</p></div></div>
+<form method="post" enctype="multipart/form-data" class="carte anti-double" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="carte-corps"><div class="encart attention"><i data-lucide="circle-alert"></i><div>{{ form.non_field_errors|join:" " }}</div></div></div>{% endif %}
+  {% if a_valider %}<div class="carte-corps" style="padding-bottom:0"><div class="encart info"><i data-lucide="badge-check"></i><div><b>1. Validation</b> : la facture reçoit son numéro définitif. <b>2. Paiement</b> : le montant entre dans la caisse. Les deux se font quand vous cliquez sur « Valider et encaisser ».</div></div></div>{% endif %}
+  <div class="carte-corps"><div class="form-grille">
+  {% for c in form %}<div class="champ{% if c.errors %} erreur{% endif %}"><label for="{{ c.id_for_label }}">{{ c.label }}{% if c.field.required %} <span style="color:var(--rouge)">*</span>{% endif %}</label>{{ c }}
+    {% for e in c.errors %}<div class="err" style="color:var(--rouge);font-size:12.5px;margin-top:4px">{{ e }}</div>{% endfor %}</div>{% endfor %}
+  </div></div>
+  <div class="carte-corps" style="display:flex;gap:10px;justify-content:flex-end;border-top:1px solid var(--bord)">
+    <a class="btn" href="{% url 'fiche' 'factures' f.pk %}">Annuler</a>
+    <button class="btn btn-primaire" type="submit"><i data-lucide="wallet"></i>{% if a_valider %}Valider et encaisser{% else %}Encaisser{% endif %}</button></div>
+</form>
+{% endblock %}

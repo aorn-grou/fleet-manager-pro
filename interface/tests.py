@@ -689,3 +689,45 @@ class TarifDeLaDemande(Interface):
         dep.km_retour = 112
         dep.save()
         self.assertEqual((dep.tarif_km_applique, dep.cout), (Decimal("4000"), Decimal("48000")))
+
+
+class CaisseEtEncaissement(Interface):
+    def test_valider_et_encaisser_puis_caisse(self):
+        from core.models import Societe
+        from finances.models import CategorieDepense, Depense, Facture, LigneFacture, ModePaiement, Paiement
+
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMMC")
+        mmt = Societe.objects.create(nom="Madagascar Medical Technology", sigle="MMTC")
+        f = Facture.objects.create(societe_emettrice=mmt, societe_cliente=imm)
+        LigneFacture.objects.create(facture=f, description="Course", quantite=203, prix_unitaire=4000)
+        f.recalculer()
+        f.save()
+        page = self.client.get("/m/paiements/")
+        self.assertContains(page, "Factures à encaisser")
+        self.assertContains(page, "Valider et encaisser")
+        self.assertContains(self.client.get(f"/m/factures/{f.pk}/"), "Valider et encaisser")
+        esp = ModePaiement.objects.get(nom="Espèces")
+        r = self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-10", "montant": "500000", "mode": esp.pk})
+        self.assertRedirects(r, f"/m/factures/{f.pk}/", fetch_redirect_response=False)
+        f.refresh_from_db()
+        self.assertEqual((f.statut, f.montant_paye, f.numero), ("partielle", Decimal("500000"), "FAC-MMTC-2026-00001"))
+        r = self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-10", "montant": "999999", "mode": esp.pk})
+        self.assertContains(r, "dépasse le reste à payer")
+        self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-11", "montant": "312000", "mode": esp.pk})
+        f.refresh_from_db()
+        self.assertEqual(f.statut, "payee")
+        Depense.objects.create(date=timezone.localdate().replace(day=1) if False else __import__("datetime").date(2026, 12, 10),
+                               categorie=CategorieDepense.objects.first(), vehicule=self.v, montant=150000, mode_paiement=esp)
+        r = self.client.get("/caisse/?du=2026-12-01&au=2026-12-31")
+        self.assertContains(r, "Solde de la caisse")
+        self.assertContains(r, "Paiement facture FAC-MMTC-2026-00001")
+        self.assertEqual(r.context["total_entrees"], Decimal("812000"))
+        self.assertEqual(r.context["total_sorties"], Decimal("150000"))
+        self.assertEqual(r.context["solde"], Decimal("662000"))
+        r = self.client.get("/caisse/?du=2026-12-01&au=2026-12-31&vue=sortie")
+        self.assertEqual(len(r.context["lignes"]), 1)
+        r = self.client.get("/caisse/?du=2026-12-01&au=2026-12-31&export=excel")
+        self.assertEqual(r["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        self.client.post("/caisse/?du=2026-12-01&au=2026-12-31", {"solde_initial": "100000"})
+        self.assertEqual(self.client.get("/caisse/?du=2026-12-01&au=2026-12-31").context["solde"], Decimal("762000"))
+        self.assertContains(self.client.get("/"), "solde de la caisse")

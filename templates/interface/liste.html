@@ -13,6 +13,7 @@
     <a class="btn btn-primaire" href="{% url 'nouveau' module.cle %}{% if engin %}?engin={{ engin }}{% endif %}"><i data-lucide="plus"></i>{% if engin == "moto" %}Ajouter (moto){% elif module.cle == "motos" %}Ajouter une moto{% else %}Ajouter{% endif %}</a>{% endif %}
   </div>
 </div>
+{% if a_encaisser %}{% include "interface/_a_encaisser.html" %}{% endif %}
 {% if choix_engins %}<div class="choix-engin" role="tablist" aria-label="Véhicules ou motos">
   {% for c in choix_engins %}<a class="{% if c.actif %}actif{% endif %}" href="{{ c.url }}" role="tab"><i data-lucide="{{ c.icone }}"></i>{{ c.libelle }}</a>{% endfor %}
 </div>{% endif %}

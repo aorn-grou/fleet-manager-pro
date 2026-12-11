@@ -109,8 +109,13 @@ def liste(request, cle):
             if cle_e:
                 p["engin"] = cle_e
             choix_engins.append({"libelle": lib, "icone": ic, "url": "?" + p.urlencode(), "actif": cle_e == engin})
+    a_encaisser = None
+    if module.cle == "paiements" and request.user.has_perm("finances.add_paiement"):
+        from .caisse import factures_a_encaisser
+
+        a_encaisser = factures_a_encaisser()
     return render(request, "interface/liste.html", {
-        "choix_engins": choix_engins, "engin": engin,
+        "choix_engins": choix_engins, "engin": engin, "a_encaisser": a_encaisser,
         "module": module, "titre": module.titre, "lignes": lignes, "page": page, "total": total, "q": q,
         "entetes": [libelle_champ(model, c) for c in module.colonnes], "filtres": filtres,
         "params": params.urlencode(), "peut_ajouter": not module.lecture_seule and request.user.has_perm(module.perm("add")),

@@ -174,7 +174,7 @@ MENU = [
     ("Déplacements", ["demandes", ("Créer depuis WhatsApp", "message-circle", "url:/whatsapp/"), "reservations", "en-cours", "deplacements"]),
     ("Carburant", ["cartes", ("État carburant du mois", "receipt", "url:/etat-carburant/"), "ravitaillements", "rechargements", "transactions"]),
     ("Maintenance", ["entretiens", "planning-entretien", "incidents", "visites", "assurances", "prestataires", "documents"]),
-    ("Finances", ["factures", "paiements", "depenses", "clients"]),
+    ("Finances", ["factures", "paiements", ("Caisse", "landmark", "url:/caisse/"), "depenses", "clients"]),
     ("Administration", ["societes", ("Import / Export Excel et PDF", "file-spreadsheet", "url:/import-export/"),
                         ("Dossier du parc (Excel)", "folder-down", "url:/dossier-parc/"),
                         ("Utilisateurs et rôles", "users", "url:/utilisateurs/"), "journal",

@@ -28,6 +28,11 @@ def _fin(d):
     return date(d.year + (d.month == 12), d.month % 12 + 1, 1)
 
 
+def _solde_caisse():
+    from .caisse import _report
+    return _report(timezone.localdate() + timedelta(days=1), None, None)
+
+
 def donnees(user):
     from carburant.models import CarteCarburant, Ravitaillement
     from core.models import JournalActivite
@@ -171,6 +176,7 @@ def donnees(user):
             "brouillons": brouillons.count(), "montant_brouillons": ar(brouillons.aggregate(s=Sum("total"))["s"] or 0),
             "impayees": impayees.count(), "reste": ar(reste),
             "mois": ar(factures_mois.aggregate(s=Sum("total"))["s"] or 0), "nb_mois": factures_mois.count(),
+            "caisse": ar(_solde_caisse()),
             "dernieres": list(actives.select_related("societe_emettrice", "societe_cliente", "client", "demande")
                               .order_by("-modifie_le")[:6]),
         }

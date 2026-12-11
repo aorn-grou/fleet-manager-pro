@@ -366,7 +366,7 @@ dialog.fenetre::backdrop{background:rgba(15,23,42,.55);backdrop-filter:blur(3px)
 .sc-gros{padding:12px 20px;font-size:15px}
 .sc-note{display:flex;gap:8px;align-items:center;color:var(--doux,#667085);font-size:13.5px;margin:12px 0 0}.sc-note svg{width:16px;height:16px;flex:none}
 [data-theme="dark"] .sc-etapes li.faite{background:#052E1F;border-color:#065F46;color:#6EE7B7}[data-theme="dark"] .sc-etapes li.actuelle{background:#0B1E44;border-color:#1E40AF;color:#93C5FD}
-.fac-resume{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.fac-resume{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px}
 .fac-chiffre{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:14px;border:1px solid var(--bord,#e4e7ec);text-decoration:none;color:inherit;transition:.15s}
 .fac-chiffre:hover{transform:translateY(-2px)}
 .fac-chiffre b{font-size:28px;line-height:1.1}.fac-chiffre span{font-weight:600}.fac-chiffre small{color:var(--doux,#667085)}
