@@ -310,3 +310,90 @@ class Depense(Horodatage):
 
     def __str__(self):
         return f"{self.categorie} — {self.vehicule.immatriculation} — {self.montant:,.0f} Ar".replace(",", " ")
+
+
+class MouvementCaisse(Horodatage):
+    """
+    Une entrée ou une sortie d'argent de la caisse.
+    Créé automatiquement pour un paiement de facture (entrée), une dépense (sortie) ou une recharge de carte
+    carburant effectuée (sortie) ; saisi à la main pour le reste (apport, retrait en banque, avance…).
+    """
+    SENS = [("entree", "Entrée d'argent"), ("sortie", "Sortie d'argent")]
+    SOURCES = [("manuel", "Saisie manuelle"), ("paiement", "Paiement de facture"), ("depense", "Dépense"),
+               ("rechargement", "Recharge de carte carburant")]
+    CATEGORIES = ["Solde d'ouverture", "Paiement de facture", "Apport", "Remboursement", "Dépense", "Recharge carte carburant",
+                  "Retrait en banque", "Dépôt en banque", "Avance au chauffeur", "Salaire", "Achat divers", "Autre"]
+
+    numero = models.CharField("numéro", max_length=30, unique=True, editable=False)
+    date = models.DateField(default=timezone.localdate)
+    sens = models.CharField("entrée ou sortie", max_length=6, choices=SENS, db_index=True)
+    montant = models.DecimalField(**ARGENT, validators=[MinValueValidator(Decimal("0.01"))])
+    categorie = models.CharField("catégorie", max_length=60, default="Autre")
+    libelle = models.CharField("libellé", max_length=255)
+    mode = models.ForeignKey(ModePaiement, verbose_name="mode de paiement", null=True, blank=True, on_delete=models.PROTECT)
+    societe = models.ForeignKey(Societe, verbose_name="société", null=True, blank=True, on_delete=models.PROTECT)
+    beneficiaire = models.CharField("payé par / payé à", max_length=150, blank=True)
+    justificatif = models.FileField(upload_to="caisse/%Y/%m/", blank=True)
+    responsable = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    source = models.CharField("origine", max_length=12, choices=SOURCES, default="manuel", editable=False, db_index=True)
+    source_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
+    observations = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name = "mouvement de caisse"
+        verbose_name_plural = "mouvements de caisse"
+        ordering = ["-date", "-pk"]
+        constraints = [models.UniqueConstraint(fields=["source", "source_id"], condition=Q(source_id__isnull=False),
+                                               name="caisse_source_unique")]
+
+    def __str__(self):
+        signe = "+" if self.sens == "entree" else "−"
+        return f"{self.numero} — {signe} {self.montant:,.0f} Ar — {self.libelle}".replace(",", " ")
+
+    @property
+    def automatique(self):
+        return self.source != "manuel"
+
+    @property
+    def montant_signe(self):
+        return self.montant if self.sens == "entree" else -self.montant
+
+    def clean(self):
+        if self.pk and self.source != "manuel" and not getattr(self, "_synchro", False):
+            raise ValidationError("Mouvement créé automatiquement : modifiez plutôt le paiement, la dépense ou la recharge d'origine.")
+
+    def save(self, *args, **kwargs):
+        if not self.numero:
+            self.numero = SequenceDocument.prochain("caisse")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.source != "manuel" and not getattr(self, "_synchro", False):
+            raise ValidationError("Mouvement automatique : supprimez ou annulez plutôt le paiement ou la dépense d'origine.")
+        return super().delete(*args, **kwargs)
+
+    @classmethod
+    def solde(cls, jusquau=None, **filtres):
+        qs = cls.objects.filter(**filtres)
+        if jusquau:
+            qs = qs.filter(date__lte=jusquau)
+        e = qs.filter(sens="entree").aggregate(t=Sum("montant"))["t"] or ZERO
+        s = qs.filter(sens="sortie").aggregate(t=Sum("montant"))["t"] or ZERO
+        return e - s
+
+
+def synchroniser_caisse(source, obj, actif, **valeurs):
+    """Crée, met à jour ou retire le mouvement de caisse lié à un paiement, une dépense ou une recharge."""
+    m = MouvementCaisse.objects.filter(source=source, source_id=obj.pk).first()
+    if not actif:
+        if m:
+            m._synchro = True
+            m.delete()
+        return None
+    if m is None:
+        m = MouvementCaisse(source=source, source_id=obj.pk)
+    for k, v in valeurs.items():
+        setattr(m, k, v)
+    m._synchro = True
+    m.save()
+    return m

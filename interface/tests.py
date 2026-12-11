@@ -692,9 +692,13 @@ class TarifDeLaDemande(Interface):
 
 
 class CaisseEtEncaissement(Interface):
-    def test_valider_et_encaisser_puis_caisse(self):
+    def test_caisse_synchronisee_avec_factures_et_depenses(self):
+        import datetime as dt
+
+        from carburant.models import CarteCarburant, DemandeRechargement
         from core.models import Societe
-        from finances.models import CategorieDepense, Depense, Facture, LigneFacture, ModePaiement, Paiement
+        from finances.models import (CategorieDepense, Depense, Facture, LigneFacture, ModePaiement, MouvementCaisse,
+                                     Paiement)
 
         imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMMC")
         mmt = Societe.objects.create(nom="Madagascar Medical Technology", sigle="MMTC")
@@ -702,32 +706,47 @@ class CaisseEtEncaissement(Interface):
         LigneFacture.objects.create(facture=f, description="Course", quantite=203, prix_unitaire=4000)
         f.recalculer()
         f.save()
-        page = self.client.get("/m/paiements/")
-        self.assertContains(page, "Factures à encaisser")
-        self.assertContains(page, "Valider et encaisser")
-        self.assertContains(self.client.get(f"/m/factures/{f.pk}/"), "Valider et encaisser")
+        self.assertContains(self.client.get("/m/paiements/"), "Valider et encaisser")
         esp = ModePaiement.objects.get(nom="Espèces")
+        self.client.post("/m/caisse-mouvements/nouveau/", {"date": "2026-12-01", "sens": "entree", "montant": "100000",
+                                                           "categorie": "Solde d'ouverture", "libelle": "Ouverture", "mode": "Espèces"})
+        self.assertEqual(MouvementCaisse.solde(), Decimal("100000"))
         r = self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-10", "montant": "500000", "mode": esp.pk})
         self.assertRedirects(r, f"/m/factures/{f.pk}/", fetch_redirect_response=False)
         f.refresh_from_db()
-        self.assertEqual((f.statut, f.montant_paye, f.numero), ("partielle", Decimal("500000"), "FAC-MMTC-2026-00001"))
+        self.assertEqual((f.statut, f.numero), ("partielle", "FAC-MMTC-2026-00001"))
+        m = MouvementCaisse.objects.get(source="paiement")
+        self.assertEqual((m.sens, m.montant, m.societe, m.categorie), ("entree", Decimal("500000"), mmt, "Paiement de facture"))
         r = self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-10", "montant": "999999", "mode": esp.pk})
         self.assertContains(r, "dépasse le reste à payer")
-        self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-11", "montant": "312000", "mode": esp.pk})
-        f.refresh_from_db()
-        self.assertEqual(f.statut, "payee")
-        Depense.objects.create(date=timezone.localdate().replace(day=1) if False else __import__("datetime").date(2026, 12, 10),
-                               categorie=CategorieDepense.objects.first(), vehicule=self.v, montant=150000, mode_paiement=esp)
+        dep = Depense.objects.create(date=dt.date(2026, 12, 10), categorie=CategorieDepense.objects.first(), vehicule=self.v,
+                                     montant=150000, mode_paiement=esp, fournisseur="Garage campus")
+        self.assertEqual(MouvementCaisse.solde(), Decimal("450000"))
+        dep.montant = 120000
+        dep.save()
+        self.assertEqual(MouvementCaisse.solde(), Decimal("480000"))
+        carte = CarteCarburant.objects.create(numero="7310007", fournisseur="TOTAL", societe=imm, solde_initial=0)
+        rec = DemandeRechargement.objects.create(carte=carte, solde_au_moment=0, seuil_minimal=0, montant_propose=200000,
+                                                 montant_valide=200000, statut="effectuee")
+        self.assertEqual(MouvementCaisse.solde(), Decimal("280000"))
+        auto = MouvementCaisse.objects.get(source="depense")
+        page = self.client.get(f"/m/caisse-mouvements/{auto.pk}/")
+        self.assertNotContains(page, f"/m/caisse-mouvements/{auto.pk}/modifier/")
+        with self.assertRaises(Exception):
+            auto.delete()
+        dep.delete()
+        self.assertFalse(MouvementCaisse.objects.filter(source="depense").exists())
+        p = Paiement.objects.get(facture=f)
+        p.statut = "annule"
+        p.save()
+        self.assertFalse(MouvementCaisse.objects.filter(source="paiement").exists())
         r = self.client.get("/caisse/?du=2026-12-01&au=2026-12-31")
-        self.assertContains(r, "Solde de la caisse")
-        self.assertContains(r, "Paiement facture FAC-MMTC-2026-00001")
-        self.assertEqual(r.context["total_entrees"], Decimal("812000"))
-        self.assertEqual(r.context["total_sorties"], Decimal("150000"))
-        self.assertEqual(r.context["solde"], Decimal("662000"))
-        r = self.client.get("/caisse/?du=2026-12-01&au=2026-12-31&vue=sortie")
-        self.assertEqual(len(r.context["lignes"]), 1)
-        r = self.client.get("/caisse/?du=2026-12-01&au=2026-12-31&export=excel")
-        self.assertEqual(r["Content-Type"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        self.client.post("/caisse/?du=2026-12-01&au=2026-12-31", {"solde_initial": "100000"})
-        self.assertEqual(self.client.get("/caisse/?du=2026-12-01&au=2026-12-31").context["solde"], Decimal("762000"))
+        self.assertContains(r, "Entrée d'argent")
+        self.assertContains(r, "Sortie d'argent")
+        self.assertEqual(r.context["solde"], MouvementCaisse.solde(jusquau=dt.date(2026, 12, 31)))
+        self.assertEqual(self.client.get("/caisse/?du=2026-12-01&au=2026-12-31&vue=sortie").context["lignes"][0]["m"].source, "rechargement")
+        for fmt, ctype in (("excel", "spreadsheetml"), ("pdf", "pdf")):
+            self.assertIn(ctype, self.client.get(f"/caisse/?du=2026-12-01&au=2026-12-31&export={fmt}")["Content-Type"])
+        self.assertContains(self.client.get("/m/caisse-mouvements/nouveau/?sens=sortie"), "Sortie d")
         self.assertContains(self.client.get("/"), "solde de la caisse")
+        self.assertIsNotNone(rec.pk)

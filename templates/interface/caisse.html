@@ -1,36 +1,43 @@
 {% extends "interface/base.html" %}
 {% block contenu %}
-<div class="entete"><div><h1>Caisse</h1><p>Toutes les entrées (paiements des factures) et les sorties (dépenses), avec le solde calculé tout seul.</p></div>
-  <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-excel" href="{{ url_excel }}"><i data-lucide="file-spreadsheet"></i>Exporter Excel</a>
-  <a class="btn btn-primaire" href="/m/depenses/nouveau/"><i data-lucide="minus"></i>Ajouter une dépense</a></div></div>
+<div class="entete"><div><h1>Caisse</h1><p>L'argent qui entre et qui sort. Les paiements de factures, les dépenses et les recharges de cartes s'y inscrivent tout seuls.</p></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <a class="btn btn-excel" href="{{ url_excel }}"><i data-lucide="file-spreadsheet"></i>Excel</a>
+    <a class="btn btn-pdf" href="{{ url_pdf }}"><i data-lucide="file-text"></i>PDF</a>
+  </div></div>
 
-<div class="fac-resume" style="margin-bottom:16px">
-  <div class="fac-chiffre"><b style="font-size:22px">{{ report|floatformat:0 }} Ar</b><span>Solde au {{ du|date:"d/m/Y" }}</span><small>avant la période</small></div>
-  <div class="fac-chiffre vert"><b style="font-size:22px">+ {{ total_entrees|floatformat:0 }} Ar</b><span>Entrées</span><small>paiements reçus</small></div>
-  <div class="fac-chiffre rouge"><b style="font-size:22px">− {{ total_sorties|floatformat:0 }} Ar</b><span>Sorties</span><small>dépenses</small></div>
-</div>
-<div class="carte" style="margin-bottom:16px;background:linear-gradient(135deg,#1e3a8a,#4338ca);color:#fff"><div class="carte-corps" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-  <div><div style="opacity:.8;font-weight:600">Solde de la caisse au {{ au|date:"d/m/Y" }}</div><div style="font-size:32px;font-weight:800">{{ solde|floatformat:0 }} Ar</div></div>
-  {% if peut_regler %}<form method="post" style="display:flex;gap:8px;align-items:flex-end">{% csrf_token %}<div><label style="color:#fff;opacity:.85">Solde de départ (au premier jour)</label><input class="inp" name="solde_initial" value="{{ solde_initial|floatformat:0 }}" style="width:170px"></div><button class="btn" type="submit">Enregistrer</button></form>{% endif %}
-</div></div>
+<div class="caisse-solde"><div><span>Solde actuel de la caisse</span><b>{{ solde_actuel|floatformat:0 }} Ar</b></div>
+  {% if peut_ajouter %}<div class="caisse-boutons">
+    <a class="btn caisse-entree" href="/m/caisse-mouvements/nouveau/?sens=entree"><i data-lucide="arrow-down-left"></i>Entrée d'argent</a>
+    <a class="btn caisse-sortie" href="/m/caisse-mouvements/nouveau/?sens=sortie"><i data-lucide="arrow-up-right"></i>Sortie d'argent</a>
+  </div>{% endif %}</div>
 
-<form method="get" class="carte" style="margin-bottom:16px"><div class="carte-corps" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+{% if sans_ouverture and peut_ajouter %}<a class="encart info" href="/m/caisse-mouvements/nouveau/?sens=entree&ouverture=1" style="display:flex;margin-bottom:14px;text-decoration:none"><i data-lucide="info"></i><div><b>Première utilisation ?</b> Cliquez ici pour saisir l'argent déjà présent dans la caisse (solde d'ouverture).</div></a>{% endif %}
+{% if attente %}<a class="encart attention" href="/m/paiements/" style="display:flex;margin-bottom:14px;text-decoration:none"><i data-lucide="hand-coins"></i><div><b>{{ attente }} facture{{ attente|pluralize }} attend{{ attente|pluralize:"ent" }} un paiement.</b> Cliquez ici, puis « Encaisser » : l'argent entrera automatiquement dans la caisse.</div></a>{% endif %}
+
+<form method="get" class="carte" style="margin-bottom:14px"><div class="carte-corps" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
   <div><label>Du</label><input class="inp" type="date" name="du" value="{{ du|date:'Y-m-d' }}"></div>
   <div><label>Au</label><input class="inp" type="date" name="au" value="{{ au|date:'Y-m-d' }}"></div>
   <div><label>Société</label><select class="inp" name="societe"><option value="">Toutes</option>{% for s in societes %}<option value="{{ s.pk }}"{% if s.pk == societe %} selected{% endif %}>{{ s.sigle }}</option>{% endfor %}</select></div>
   <div><label>Mode</label><select class="inp" name="mode"><option value="">Tous</option>{% for m in modes %}<option value="{{ m.pk }}"{% if m.pk == mode %} selected{% endif %}>{{ m.nom }}</option>{% endfor %}</select></div>
-  <button class="btn" type="submit"><i data-lucide="filter"></i>Filtrer</button>
+  <button class="btn" type="submit"><i data-lucide="filter"></i>Afficher</button>
 </div></form>
+
+<div class="fac-resume" style="margin-bottom:14px">
+  <div class="fac-chiffre"><b style="font-size:21px">{{ report|floatformat:0 }} Ar</b><span>Solde au début</span><small>{{ du|date:"d/m/Y" }}</small></div>
+  <div class="fac-chiffre vert"><b style="font-size:21px">+ {{ total_entrees|floatformat:0 }} Ar</b><span>Entrées</span><small>sur la période</small></div>
+  <div class="fac-chiffre rouge"><b style="font-size:21px">− {{ total_sorties|floatformat:0 }} Ar</b><span>Sorties</span><small>sur la période</small></div>
+  <div class="fac-chiffre"><b style="font-size:21px">{{ solde|floatformat:0 }} Ar</b><span>Solde à la fin</span><small>{{ au|date:"d/m/Y" }}</small></div>
+</div>
 
 <div class="choix-engin">{% for o in onglets %}<a class="{% if o.actif %}actif{% endif %}" href="{{ o.url }}"><i data-lucide="{{ o.icone }}"></i>{{ o.libelle }}</a>{% endfor %}</div>
 
-<div class="carte"><div class="table-zone"><table class="tab"><thead><tr><th>Date</th><th>Libellé</th><th>Référence</th><th>Mode</th><th style="text-align:right">Entrée</th><th style="text-align:right">Sortie</th><th style="text-align:right">Solde</th></tr></thead>
-<tbody><tr style="cursor:default;background:var(--fond)"><td></td><td><i>Solde reporté</i></td><td></td><td></td><td></td><td></td><td style="text-align:right"><b>{{ report|floatformat:0 }} Ar</b></td></tr>
-{% for l in lignes %}<tr onclick="location.href='{{ l.url }}'"><td>{{ l.date|date:"d/m/Y" }}</td><td>{{ l.libelle }}{% if l.societe %} <small style="color:var(--doux)">· {{ l.societe }}</small>{% endif %}</td><td>{{ l.reference }}</td><td>{{ l.mode }}</td>
-  <td style="text-align:right;color:#047857;white-space:nowrap">{% if l.entree %}+ {{ l.entree|floatformat:0 }} Ar{% endif %}</td>
-  <td style="text-align:right;color:#B91C1C;white-space:nowrap">{% if l.sortie %}− {{ l.sortie|floatformat:0 }} Ar{% endif %}</td>
-  <td style="text-align:right;white-space:nowrap"><b>{{ l.solde|floatformat:0 }} Ar</b></td></tr>
+<div class="carte"><div class="table-zone"><table class="tab"><thead><tr><th>Date</th><th>N°</th><th>Libellé</th><th>Mode</th><th style="text-align:right">Entrée</th><th style="text-align:right">Sortie</th><th style="text-align:right">Solde</th></tr></thead>
+<tbody><tr style="cursor:default"><td></td><td></td><td><i>Solde au {{ du|date:"d/m/Y" }}</i></td><td></td><td></td><td></td><td style="text-align:right"><b>{{ report|floatformat:0 }} Ar</b></td></tr>
+{% for l in lignes %}{% with m=l.m %}<tr onclick="location.href='/m/caisse-mouvements/{{ m.pk }}/'"><td style="white-space:nowrap">{{ m.date|date:"d/m/Y" }}</td><td style="white-space:nowrap">{{ m.numero }}</td>
+  <td>{{ m.libelle }}<br><small style="color:var(--doux)">{{ m.categorie }}{% if m.societe %} · {{ m.societe.sigle }}{% endif %}{% if m.automatique %} · <i data-lucide="zap" style="width:12px;height:12px"></i> automatique{% endif %}</small></td><td>{{ m.mode|default:"—" }}</td>
+  <td style="text-align:right;color:#047857;white-space:nowrap">{% if m.sens == "entree" %}+ {{ m.montant|floatformat:0 }} Ar{% endif %}</td>
+  <td style="text-align:right;color:#B91C1C;white-space:nowrap">{% if m.sens == "sortie" %}− {{ m.montant|floatformat:0 }} Ar{% endif %}</td>
+  <td style="text-align:right;white-space:nowrap"><b>{{ l.solde|floatformat:0 }} Ar</b></td></tr>{% endwith %}
 {% empty %}<tr style="cursor:default"><td colspan="7"><div class="vide-etat">Aucun mouvement sur cette période.</div></td></tr>{% endfor %}</tbody></table></div></div>
-
-{% if a_encaisser %}<div style="margin-top:16px">{% include "interface/_a_encaisser.html" %}</div>{% endif %}
 {% endblock %}

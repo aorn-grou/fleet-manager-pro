@@ -19,9 +19,8 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from core.models import JournalActivite, Parametre
+from core.models import JournalActivite
 
-CLE_SOLDE = "caisse_solde_initial"
 ZERO = Decimal(0)
 
 
@@ -104,61 +103,23 @@ def encaisser(request, pk):
     return render(request, "interface/encaisser.html", {"titre": titre, "f": f, "form": form, "aide": aide, "a_valider": a_valider})
 
 
-def mouvements(debut, fin, societe=None, mode=None):
-    """Entrées (paiements) et sorties (dépenses) de la période, dans l'ordre des dates."""
-    from finances.models import Depense, Paiement
-
-    entrees = Paiement.objects.filter(statut="valide", date__gte=debut, date__lte=fin).select_related(
-        "facture", "facture__societe_emettrice", "facture__societe_cliente", "facture__client", "mode")
-    sorties = Depense.objects.filter(date__gte=debut, date__lte=fin).select_related("categorie", "vehicule", "vehicule__societe",
-                                                                                  "mode_paiement")
+def _filtres(societe, mode):
+    f = {}
     if societe:
-        entrees = entrees.filter(facture__societe_emettrice_id=societe)
-        sorties = sorties.filter(vehicule__societe_id=societe)
+        f["societe_id"] = societe
     if mode:
-        entrees = entrees.filter(mode_id=mode)
-        sorties = sorties.filter(mode_paiement_id=mode)
-    lignes = []
-    for p in entrees:
-        f = p.facture
-        qui = f.societe_cliente.sigle if f.societe_cliente_id else (str(f.client) if f.client_id else "")
-        lignes.append({"date": p.date, "sens": "entree", "libelle": f"Paiement facture {f.numero or ''}" + (f" — {qui}" if qui else ""),
-                       "reference": p.reference, "mode": str(p.mode), "entree": p.montant, "sortie": None,
-                       "url": f"/m/paiements/{p.pk}/", "societe": f.societe_emettrice.sigle if f.societe_emettrice_id else ""})
-    for d in sorties:
-        lignes.append({"date": d.date, "sens": "sortie", "libelle": f"{d.categorie} — {d.vehicule.immatriculation}"
-                                                                  + (f" ({d.fournisseur})" if d.fournisseur else ""),
-                       "reference": f"Dépense n°{d.pk}", "mode": str(d.mode_paiement or "—"), "entree": None, "sortie": d.montant,
-                       "url": f"/m/depenses/{d.pk}/", "societe": d.vehicule.societe.sigle if d.vehicule.societe_id else ""})
-    lignes.sort(key=lambda x: (x["date"], 0 if x["sens"] == "entree" else 1, x["reference"]))
-    return lignes
-
-
-def _report(debut, societe, mode):
-    """Solde avant la période = solde initial + entrées − sorties antérieures."""
-    initial = Decimal(str(Parametre.get(CLE_SOLDE, 0) or 0)) if not societe and not mode else ZERO
-    avant = mouvements(dt.date(2000, 1, 1), debut - dt.timedelta(days=1), societe, mode)
-    return initial + sum((l["entree"] or ZERO) - (l["sortie"] or ZERO) for l in avant)
+        f["mode_id"] = mode
+    return f
 
 
 @login_required
 def caisse(request):
     from core.models import Societe
-    from finances.models import ModePaiement
+    from finances.models import ModePaiement, MouvementCaisse
 
-    if not (request.user.has_perm("finances.view_paiement") or request.user.has_perm("finances.view_depense")):
+    if not request.user.has_perm("finances.view_mouvementcaisse"):
         raise PermissionDenied
     auj = timezone.localdate()
-    if request.method == "POST" and request.user.has_perm("core.change_entreprise"):
-        try:
-            v = Decimal(request.POST.get("solde_initial", "0").replace(" ", "").replace(",", ".") or "0")
-            p, _ = Parametre.objects.get_or_create(cle=CLE_SOLDE, defaults={"valeur": 0, "description": "Solde de départ de la caisse"})
-            p.valeur = float(v)
-            p.save()
-            messages.success(request, f"Solde de départ de la caisse : {v:,.0f} Ar.".replace(",", " "))
-        except Exception:
-            messages.error(request, "Montant du solde de départ invalide.")
-        return redirect(request.get_full_path())
     try:
         debut = dt.date.fromisoformat(request.GET["du"]) if request.GET.get("du") else auj.replace(day=1)
         fin = dt.date.fromisoformat(request.GET["au"]) if request.GET.get("au") else auj
@@ -167,34 +128,49 @@ def caisse(request):
     societe = int(request.GET["societe"]) if request.GET.get("societe", "").isdigit() else None
     mode = int(request.GET["mode"]) if request.GET.get("mode", "").isdigit() else None
     vue = request.GET.get("vue", "tout")
-    report = _report(debut, societe, mode)
-    lignes = mouvements(debut, fin, societe, mode)
-    solde = report
-    for l in lignes:
-        solde += (l["entree"] or ZERO) - (l["sortie"] or ZERO)
-        l["solde"] = solde
-    total_e = sum((l["entree"] or ZERO) for l in lignes)
-    total_s = sum((l["sortie"] or ZERO) for l in lignes)
-    visibles = [l for l in lignes if vue == "tout" or l["sens"] == vue]
-    if request.GET.get("export") == "excel":
-        return _excel(visibles, debut, fin, report, total_e, total_s, solde)
+    f = _filtres(societe, mode)
+    report = MouvementCaisse.solde(jusquau=debut - dt.timedelta(days=1), **f)
+    qs = (MouvementCaisse.objects.filter(date__gte=debut, date__lte=fin, **f)
+          .select_related("mode", "societe").order_by("date", "pk"))
+    lignes, solde = [], report
+    for m in qs:
+        solde += m.montant_signe
+        lignes.append({"m": m, "solde": solde})
+    total_e = sum((l["m"].montant for l in lignes if l["m"].sens == "entree"), ZERO)
+    total_s = sum((l["m"].montant for l in lignes if l["m"].sens == "sortie"), ZERO)
+    visibles = [l for l in lignes if vue == "tout" or l["m"].sens == vue]
+    if request.GET.get("export") in ("excel", "pdf"):
+        args = (visibles, debut, fin, report, total_e, total_s, solde)
+        return _excel(*args) if request.GET["export"] == "excel" else _pdf(request, *args)
     params = request.GET.copy()
-    params.pop("vue", None)
-    params.pop("export", None)
+    for k in ("vue", "export"):
+        params.pop(k, None)
     onglets = []
-    for cle, lib, ic in [("tout", "Tout", "layers"), ("entree", "Entrées", "arrow-down-left"), ("sortie", "Sorties (dépenses)", "arrow-up-right")]:
+    for cle, lib, ic in [("tout", "Tout", "layers"), ("entree", "Entrées", "arrow-down-left"), ("sortie", "Sorties", "arrow-up-right")]:
         p = params.copy()
         p["vue"] = cle
         onglets.append({"libelle": lib, "icone": ic, "url": "?" + p.urlencode(), "actif": vue == cle})
     exp = request.GET.copy()
     exp["export"] = "excel"
+    pdf = request.GET.copy()
+    pdf["export"] = "pdf"
+    attente = factures_a_encaisser()["nombre"] if request.user.has_perm("finances.add_paiement") else 0
     return render(request, "interface/caisse.html", {
         "titre": "Caisse", "lignes": visibles, "report": report, "total_entrees": total_e, "total_sorties": total_s,
-        "solde": solde, "du": debut, "au": fin, "societes": Societe.objects.all(), "modes": ModePaiement.objects.filter(actif=True),
-        "societe": societe, "mode": mode, "onglets": onglets, "url_excel": "?" + exp.urlencode(),
-        "solde_initial": Parametre.get(CLE_SOLDE, 0) or 0, "peut_regler": request.user.has_perm("core.change_entreprise"),
-        "a_encaisser": factures_a_encaisser() if request.user.has_perm("finances.add_paiement") else None,
+        "solde": solde, "solde_actuel": MouvementCaisse.solde(**f), "du": debut, "au": fin,
+        "societes": Societe.objects.all(), "modes": ModePaiement.objects.filter(actif=True),
+        "societe": societe, "mode": mode, "onglets": onglets, "url_excel": "?" + exp.urlencode(), "url_pdf": "?" + pdf.urlencode(),
+        "peut_ajouter": request.user.has_perm("finances.add_mouvementcaisse"),
+        "sans_ouverture": not MouvementCaisse.objects.filter(categorie="Solde d'ouverture").exists(),
+        "attente": attente,
     })
+
+
+def _ligne(l):
+    m = l["m"]
+    return [m.date, m.numero, m.categorie, m.libelle, m.beneficiaire, m.societe.sigle if m.societe_id else "",
+            str(m.mode) if m.mode_id else "", float(m.montant) if m.sens == "entree" else None,
+            float(m.montant) if m.sens == "sortie" else None, float(l["solde"])]
 
 
 def _excel(lignes, debut, fin, report, total_e, total_s, solde):
@@ -204,28 +180,66 @@ def _excel(lignes, debut, fin, report, total_e, total_s, solde):
     wb = Workbook()
     ws = wb.active
     ws.title = "Caisse"
-    ws.append([f"CAISSE du {debut:%d/%m/%Y} au {fin:%d/%m/%Y}"])
+    ws.append([f"JOURNAL DE CAISSE du {debut:%d/%m/%Y} au {fin:%d/%m/%Y}"])
     ws["A1"].font = Font(bold=True, size=14)
     ws.append([])
-    ws.append(["Date", "Libellé", "Référence", "Société", "Mode", "Entrée (Ar)", "Sortie (Ar)", "Solde (Ar)"])
+    ws.append(["Date", "N°", "Catégorie", "Libellé", "Payé par / à", "Société", "Mode", "Entrée (Ar)", "Sortie (Ar)", "Solde (Ar)"])
     for c in ws[3]:
         c.font, c.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="1E3A8A")
-    ws.append(["", "Solde reporté", "", "", "", None, None, float(report)])
+    ws.append(["", "", "", "Solde reporté", "", "", "", None, None, float(report)])
     for l in lignes:
-        ws.append([l["date"], l["libelle"], l["reference"], l["societe"], l["mode"],
-                   float(l["entree"]) if l["entree"] else None, float(l["sortie"]) if l["sortie"] else None, float(l["solde"])])
-    ws.append(["", "TOTAL", "", "", "", float(total_e), float(total_s), float(solde)])
+        ws.append(_ligne(l))
+    ws.append(["", "", "", "TOTAL DE LA PÉRIODE", "", "", "", float(total_e), float(total_s), float(solde)])
     for c in ws[ws.max_row]:
         c.font = Font(bold=True)
     for row in ws.iter_rows(min_row=4):
         row[0].number_format = "DD/MM/YYYY"
-        for c in row[5:8]:
+        for c in row[7:10]:
             c.number_format = '#,##0 "Ar"'
             c.alignment = Alignment(horizontal="right")
-    for col, w in zip("ABCDEFGH", (12, 48, 16, 10, 16, 16, 16, 16)):
+    for col, w in zip("ABCDEFGHIJ", (12, 16, 22, 44, 20, 10, 16, 15, 15, 15)):
         ws.column_dimensions[col].width = w
     flux = io.BytesIO()
     wb.save(flux)
     r = HttpResponse(flux.getvalue(), content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     r["Content-Disposition"] = f'attachment; filename="Caisse {debut:%d-%m-%Y} au {fin:%d-%m-%Y}.xlsx"'
+    return r
+
+
+def _pdf(request, lignes, debut, fin, report, total_e, total_s, solde):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    from .pdf import _polices
+
+    _polices()
+    ar = lambda v: f"{v:,.0f} Ar".replace(",", " ") if v not in (None, "") else ""
+    p = ParagraphStyle("p", fontName="FM", fontSize=8.5, leading=11)
+    t = ParagraphStyle("t", fontName="FMB", fontSize=15, leading=19)
+    esc = lambda x: str(x).replace("&", "&amp;").replace("<", "&lt;")
+    donnees = [["Date", "N°", "Catégorie", "Libellé", "Mode", "Entrée", "Sortie", "Solde"],
+               ["", "", "", "Solde reporté", "", "", "", ar(report)]]
+    for l in lignes:
+        m = l["m"]
+        donnees.append([m.date.strftime("%d/%m/%Y"), m.numero, Paragraph(esc(m.categorie), p), Paragraph(esc(m.libelle), p),
+                        str(m.mode or ""), ar(m.montant) if m.sens == "entree" else "", ar(m.montant) if m.sens == "sortie" else "",
+                        ar(l["solde"])])
+    donnees.append(["", "", "", "TOTAL DE LA PÉRIODE", "", ar(total_e), ar(total_s), ar(solde)])
+    tb = Table(donnees, colWidths=[22 * mm, 30 * mm, 38 * mm, 88 * mm, 26 * mm, 26 * mm, 26 * mm, 28 * mm], repeatRows=1)
+    tb.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "FM", 8.5), ("FONT", (0, 0), (-1, 0), "FMB", 8.5),
+                            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E3A8A")), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                            ("FONT", (0, -1), (-1, -1), "FMB", 9), ("ALIGN", (5, 0), (-1, -1), "RIGHT"),
+                            ("TEXTCOLOR", (5, 1), (5, -1), colors.HexColor("#047857")), ("TEXTCOLOR", (6, 1), (6, -1), colors.HexColor("#B91C1C")),
+                            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#CBD5E1")), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    flux = io.BytesIO()
+    SimpleDocTemplate(flux, pagesize=landscape(A4), leftMargin=10 * mm, rightMargin=10 * mm, topMargin=12 * mm, bottomMargin=12 * mm,
+                      title="Journal de caisse").build([
+        Paragraph(f"Journal de caisse du {debut:%d/%m/%Y} au {fin:%d/%m/%Y}", t),
+        Paragraph(f"Édité le {timezone.localtime():%d/%m/%Y à %H:%M} par {esc(request.user.get_full_name() or request.user.username)}", p),
+        Spacer(1, 8), tb])
+    r = HttpResponse(flux.getvalue(), content_type="application/pdf")
+    r["Content-Disposition"] = f'attachment; filename="Caisse {debut:%d-%m-%Y} au {fin:%d-%m-%Y}.pdf"'
     return r

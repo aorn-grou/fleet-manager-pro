@@ -29,8 +29,8 @@ def _fin(d):
 
 
 def _solde_caisse():
-    from .caisse import _report
-    return _report(timezone.localdate() + timedelta(days=1), None, None)
+    from finances.models import MouvementCaisse
+    return MouvementCaisse.solde()
 
 
 def donnees(user):

@@ -20,7 +20,8 @@ CREABLES = {
 
 # Textes libres avec suggestions (tirées de ce qui a déjà été saisi ; + noms des prestataires pour certains)
 TEXTES_SUGGERES = ("fournisseur", "compagnie", "garage", "station", "couverture", "lieu_depart", "destination", "porteur",
-                   "marque", "modele", "couleur", "carrosserie", "contact_assureur", "organisme", "centre", "fonction")
+                   "marque", "modele", "couleur", "carrosserie", "contact_assureur", "organisme", "centre", "fonction", "categorie",
+                   "beneficiaire")
 AVEC_PRESTATAIRES = ("fournisseur", "compagnie", "garage", "station")
 
 
@@ -245,6 +246,8 @@ def appliquer(form):
         elif nom in TEXTES_SUGGERES and isinstance(champ, forms.CharField) and not isinstance(champ.widget, forms.Textarea):
             valeurs = [v for v in model.objects.exclude(**{f"{nom}__in": ["", None]}).values_list(nom, flat=True)
                        .distinct().order_by(nom)[:150] if v]
+            if model._meta.label == "finances.MouvementCaisse" and nom == "categorie":
+                valeurs = list(dict.fromkeys(list(model.CATEGORIES) + valeurs))
             if nom in AVEC_PRESTATAIRES:
                 from core.models import Prestataire
 

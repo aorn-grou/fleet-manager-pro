@@ -180,7 +180,7 @@ class SequenceDocument(models.Model):
     PREFIXES = {
         "affectation": "AFF", "evaluation": "EVA", "demande": "DEP", "facture": "FAC",
         "avoir": "AV", "paiement": "PAI", "ravitaillement": "RAV", "rechargement": "REC",
-        "incident": "INC", "transaction": "TRX",
+        "incident": "INC", "transaction": "TRX", "caisse": "CAI",
     }
 
     @classmethod

@@ -287,6 +287,18 @@ def editer(request, cle, pk=None):
                 initial[champ] = request.user.pk
         if module.cle == "motos":
             initial.update(_valeurs_moto())
+        if module.cle == "caisse-mouvements":
+            sens = request.GET.get("sens") if request.GET.get("sens") in ("entree", "sortie") else "entree"
+            initial["sens"] = sens
+            if request.GET.get("ouverture"):
+                initial.update(categorie="Solde d'ouverture", libelle="Solde d'ouverture de la caisse")
+            else:
+                initial["categorie"] = "Apport" if sens == "entree" else "Achat divers"
+            from finances.models import ModePaiement
+
+            esp = ModePaiement.objects.filter(nom__iexact="Espèces").first()
+            if esp:
+                initial["mode"] = esp.pk
         if module.cle == "demandes" and request.method == "GET" and request.GET.get("whatsapp"):
             from .whatsapp import CLE_SESSION
 
@@ -349,6 +361,8 @@ def editer(request, cle, pk=None):
                     elif not nouvel.societe_id or not (nouvel.societe_facturee_id or nouvel.client_id):
                         messages.warning(request, "Pour que la facture se prépare toute seule, remplissez « Au nom de la société » "
                                                   "et « Société facturée » (ou « Client externe »).")
+                if module.cle == "caisse-mouvements":
+                    return redirect("caisse")
                 facture = _facture_auto(request, nouvel)
                 if facture:
                     return redirect("fiche", cle="factures", pk=facture.pk)
@@ -359,7 +373,7 @@ def editer(request, cle, pk=None):
             messages.error(request, _resume_erreurs(form, jeux))
     return render(request, "interface/formulaire.html", {
         "module": module, "form": form, "obj": obj, "jeux": jeux,
-        "titre": f"Modifier « {obj} »" if obj else ("Nouvelle moto" if module.cle == "motos" else f"Nouveau — {module.model._meta.verbose_name}" + {"moto": " (moto)", "voiture": " (véhicule)"}.get(engin, "")),
+        "titre": f"Modifier « {obj} »" if obj else ("Nouvelle moto" if module.cle == "motos" else {"entree": "Entrée d'argent dans la caisse", "sortie": "Sortie d'argent de la caisse"}.get(request.GET.get("sens"), "Nouveau mouvement de caisse") if module.cle == "caisse-mouvements" else f"Nouveau — {module.model._meta.verbose_name}" + {"moto": " (moto)", "voiture": " (véhicule)"}.get(engin, "")),
     })
 
 
@@ -400,7 +414,7 @@ STATUTS_FIGES = ("validee", "valide", "annulee", "annule", "payee", "partielle",
 
 def est_modifiable(module, obj, user):
     return (not module.lecture_seule and user.has_perm(module.perm("change"))
-            and getattr(obj, "statut", "brouillon") not in STATUTS_FIGES)
+            and getattr(obj, "statut", "brouillon") not in STATUTS_FIGES and not getattr(obj, "automatique", False))
 
 
 def _resultats(user, q, limite=5):

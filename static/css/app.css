@@ -375,3 +375,9 @@ dialog.fenetre::backdrop{background:rgba(15,23,42,.55);backdrop-filter:blur(3px)
 .fac-chiffre.vert{background:#ECFDF5;border-color:#A7F3D0}.fac-chiffre.vert b{color:#047857}
 [data-theme="dark"] .fac-chiffre{background:transparent}
 @media(max-width:700px){.fac-resume{grid-template-columns:1fr}}
+.caisse-solde{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;padding:22px 26px;border-radius:18px;margin-bottom:14px;background:linear-gradient(135deg,#1e3a8a,#4338ca);color:#fff;box-shadow:0 10px 30px rgba(67,56,202,.25)}
+.caisse-solde span{display:block;opacity:.85;font-weight:600}.caisse-solde b{font-size:34px;font-weight:800}
+.caisse-boutons{display:flex;gap:10px;flex-wrap:wrap}
+.caisse-entree,.caisse-sortie{padding:13px 22px;font-size:15px;font-weight:700;border:0;color:#fff}
+.caisse-entree{background:#10B981}.caisse-entree:hover{background:#059669}
+.caisse-sortie{background:#EF4444}.caisse-sortie:hover{background:#DC2626}
