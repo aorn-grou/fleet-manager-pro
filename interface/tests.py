@@ -706,19 +706,20 @@ class CaisseEtEncaissement(Interface):
         LigneFacture.objects.create(facture=f, description="Course", quantite=203, prix_unitaire=4000)
         f.recalculer()
         f.save()
-        self.assertContains(self.client.get("/m/paiements/"), "Valider et encaisser")
+        self.assertContains(self.client.get("/m/paiements/"), "Factures à encaisser")
+        f.valider(self.admin)
         esp = ModePaiement.objects.get(nom="Espèces")
         self.client.post("/m/caisse-mouvements/nouveau/", {"date": "2026-12-01", "sens": "entree", "montant": "100000",
                                                            "categorie": "Solde d'ouverture", "libelle": "Ouverture", "mode": "Espèces"})
         self.assertEqual(MouvementCaisse.solde(), Decimal("100000"))
-        r = self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-10", "montant": "500000", "mode": esp.pk})
+        r = self.client.post(f"/factures/{f.pk}/encaisser/", {"quoi": "avance", "date": "2026-12-10", "montant": "500000", "mode": esp.pk})
         self.assertRedirects(r, f"/m/factures/{f.pk}/", fetch_redirect_response=False)
         f.refresh_from_db()
         self.assertEqual((f.statut, f.numero), ("partielle", "FAC-MMTC-2026-00001"))
         m = MouvementCaisse.objects.get(source="paiement")
         self.assertEqual((m.sens, m.montant, m.societe, m.categorie), ("entree", Decimal("500000"), mmt, "Paiement de facture"))
-        r = self.client.post(f"/factures/{f.pk}/encaisser/", {"date": "2026-12-10", "montant": "999999", "mode": esp.pk})
-        self.assertContains(r, "dépasse le reste à payer")
+        r = self.client.post(f"/factures/{f.pk}/encaisser/", {"quoi": "avance", "date": "2026-12-10", "montant": "999999", "mode": esp.pk})
+        self.assertContains(r, "Une avance doit être inférieure")
         dep = Depense.objects.create(date=dt.date(2026, 12, 10), categorie=CategorieDepense.objects.first(), vehicule=self.v,
                                      montant=150000, mode_paiement=esp, fournisseur="Garage campus")
         self.assertEqual(MouvementCaisse.solde(), Decimal("450000"))
@@ -750,3 +751,53 @@ class CaisseEtEncaissement(Interface):
         self.assertContains(self.client.get("/m/caisse-mouvements/nouveau/?sens=sortie"), "Sortie d")
         self.assertContains(self.client.get("/"), "solde de la caisse")
         self.assertIsNotNone(rec.pk)
+
+
+
+class AvancesEtModes(Interface):
+    def test_avance_puis_solde_et_modes(self):
+        from core.models import Societe
+        from finances.models import Facture, LigneFacture, ModePaiement, MouvementCaisse, Paiement
+
+        for nom in ["MVola", "Orange Money", "Airtel Money", "Chèque", "Espèces"]:
+            self.assertTrue(ModePaiement.objects.filter(nom=nom).exists(), nom)
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMMA")
+        f = Facture.objects.create(societe_emettrice=imm, client=None, societe_cliente=imm)
+        LigneFacture.objects.create(facture=f, description="Course", quantite=100, prix_unitaire=4000)
+        f.recalculer()
+        f.save()
+        mvola = ModePaiement.objects.get(nom="MVola")
+        page = self.client.get(f"/factures/{f.pk}/encaisser/")
+        self.assertContains(page, "Il paie une avance")
+        self.assertContains(page, "MVola")
+        # avance trop grosse refusée
+        r = self.client.post(f"/factures/{f.pk}/encaisser/", {"quoi": "avance", "date": "2026-12-10", "montant": "400000", "mode": mvola.pk})
+        self.assertContains(r, "Une avance doit être inférieure")
+        # avance sur le brouillon : la facture reste en brouillon
+        self.client.post(f"/factures/{f.pk}/encaisser/", {"quoi": "avance", "date": "2026-12-10", "montant": "150000", "mode": mvola.pk,
+                                                          "reference_externe": "MV123456", "payeur": "Dr Vero"})
+        f.refresh_from_db()
+        self.assertEqual((f.statut, f.montant_paye, f.reste_a_payer), ("brouillon", Decimal("150000"), Decimal("250000")))
+        p1 = Paiement.objects.get(facture=f)
+        self.assertEqual((p1.nature, p1.reference_externe, p1.payeur), ("avance", "MV123456", "Dr Vero"))
+        self.assertIn("Avance", MouvementCaisse.objects.get(source="paiement").libelle)
+        # le reste : la facture est validée et payée
+        cheque = ModePaiement.objects.get(nom="Chèque")
+        self.client.post(f"/factures/{f.pk}/encaisser/", {"quoi": "tout", "date": "2026-12-12", "montant": "1", "mode": cheque.pk,
+                                                          "reference_externe": "CHQ 0042"})
+        f.refresh_from_db()
+        self.assertEqual((f.statut, f.montant_paye), ("payee", Decimal("400000")))
+        self.assertTrue(f.numero)
+        self.assertEqual(Paiement.objects.filter(facture=f).order_by("pk").last().nature, "solde")
+        self.assertEqual(MouvementCaisse.solde(), Decimal("400000"))
+        fiche = self.client.get(f"/m/factures/{f.pk}/")
+        self.assertContains(fiche, "Paiements reçus")
+        self.assertContains(fiche, "Tout est payé")
+        # paiement total en une fois
+        f2 = Facture.objects.create(societe_emettrice=imm, societe_cliente=imm)
+        LigneFacture.objects.create(facture=f2, description="Course", quantite=10, prix_unitaire=4000)
+        f2.recalculer()
+        f2.save()
+        self.client.post(f"/factures/{f2.pk}/encaisser/", {"quoi": "tout", "date": "2026-12-12", "mode": ModePaiement.objects.get(nom="Espèces").pk})
+        f2.refresh_from_db()
+        self.assertEqual((f2.statut, Paiement.objects.get(facture=f2).nature), ("payee", "total"))

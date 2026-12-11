@@ -34,54 +34,84 @@ def factures_a_encaisser():
 
 
 class FormEncaissement(forms.Form):
+    QUOI = [("tout", "Il paie tout le reste"), ("avance", "Il paie une avance (une partie)")]
+    quoi = forms.ChoiceField(label="Que paie le client ?", choices=QUOI, widget=forms.RadioSelect, initial="tout")
     date = forms.DateField(label="Date du paiement", widget=forms.DateInput(attrs={"type": "date"}))
-    montant = forms.DecimalField(label="Montant reçu (Ar)", min_value=Decimal("0.01"), decimal_places=2)
+    montant = forms.DecimalField(label="Montant reçu (Ar)", min_value=Decimal("0.01"), decimal_places=2, required=False)
     mode = forms.ModelChoiceField(label="Mode de paiement", queryset=None, empty_label=None)
-    justificatif = forms.FileField(label="Justificatif (reçu, bordereau…) — facultatif", required=False)
-    observations = forms.CharField(label="Observations (n° de chèque, référence du virement…)", required=False,
-                                   widget=forms.Textarea(attrs={"rows": 2}))
+    reference_externe = forms.CharField(label="N° de chèque / référence MVola, Orange Money, virement…", required=False)
+    payeur = forms.CharField(label="Payé par (nom de la personne) — facultatif", required=False)
+    justificatif = forms.FileField(label="Justificatif (reçu, capture, bordereau…) — facultatif", required=False)
+    observations = forms.CharField(label="Observations", required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, reste=None, **kwargs):
         from finances.models import ModePaiement
 
         super().__init__(*args, **kwargs)
-        self.fields["mode"].queryset = ModePaiement.objects.filter(actif=True).order_by("nom")
-        for f in self.fields.values():
-            f.widget.attrs.setdefault("class", "inp")
+        ordre = ["Espèces", "MVola", "Orange Money", "Airtel Money", "Chèque", "Virement bancaire", "Carte bancaire"]
+        modes = list(ModePaiement.objects.filter(actif=True).exclude(nom="Carte carburant"))
+        modes.sort(key=lambda m: (ordre.index(m.nom) if m.nom in ordre else 99, m.nom))
+        self.fields["mode"].queryset = ModePaiement.objects.filter(pk__in=[m.pk for m in modes])
+        self.fields["mode"].choices = [(m.pk, m.nom) for m in modes]
+        self.reste = reste
+        for nom, f in self.fields.items():
+            if nom != "quoi":
+                f.widget.attrs.setdefault("class", "inp")
+
+    def clean(self):
+        cd = super().clean()
+        if cd.get("quoi") == "tout" and self.reste is not None:
+            cd["montant"] = self.reste
+        elif cd.get("quoi") == "avance":
+            if not cd.get("montant"):
+                self.add_error("montant", "Écrivez le montant de l'avance.")
+            elif self.reste is not None and cd["montant"] >= self.reste:
+                reste = f"{self.reste:,.0f}".replace(",", " ")
+                self.add_error("montant", f"Une avance doit être inférieure au reste à payer ({reste} Ar). "
+                                          "Pour tout payer, choisissez « Il paie tout le reste ».")
+        return cd
 
 
 @login_required
 def encaisser(request, pk):
-    """Valide la facture si elle est en brouillon, puis enregistre le paiement — en une seule fois."""
+    """Paiement total (la facture est validée si besoin) ou avance (la facture brouillon reste modifiable)."""
     from finances.models import Facture, ModePaiement, Paiement
 
     f = get_object_or_404(Facture, pk=pk)
     if not request.user.has_perm("finances.add_paiement"):
         raise PermissionDenied
-    a_valider = f.statut == "brouillon"
-    if a_valider and not request.user.has_perm("finances.change_facture"):
-        raise PermissionDenied
+    brouillon = f.statut == "brouillon"
     if f.statut in ("payee", "annulee") or f.est_avoir:
         messages.info(request, f"La facture {f.numero or f.pk} est « {f.get_statut_display()} » : rien à encaisser.")
         return redirect("fiche", cle="factures", pk=f.pk)
-    if a_valider:
+    if brouillon:
         f.recalculer()
     reste = f.reste_a_payer
+    if reste <= 0:
+        messages.info(request, "Cette facture est déjà entièrement payée.")
+        return redirect("fiche", cle="factures", pk=f.pk)
     especes = ModePaiement.objects.filter(nom__iexact="Espèces").first()
-    form = FormEncaissement(request.POST or None, request.FILES or None,
-                            initial={"date": timezone.localdate().isoformat(), "montant": int(reste) if reste == int(reste) else reste, "mode": especes.pk if especes else None})
+    form = FormEncaissement(request.POST or None, request.FILES or None, reste=reste,
+                            initial={"date": timezone.localdate().isoformat(), "quoi": "tout",
+                                     "montant": int(reste) if reste == int(reste) else reste,
+                                     "mode": especes.pk if especes else None})
     if request.method == "POST" and form.is_valid():
         cd = form.cleaned_data
+        valider = brouillon and cd["quoi"] == "tout"
+        if valider and not request.user.has_perm("finances.change_facture"):
+            raise PermissionDenied
         try:
             with transaction.atomic():
-                if a_valider:
+                if valider:
                     f.valider(request.user)
                     f.refresh_from_db()
-                p = Paiement(facture=f, date=cd["date"], montant=cd["montant"], mode=cd["mode"],
-                             justificatif=cd["justificatif"] or "", observations=cd["observations"], responsable=request.user)
+                p = Paiement(facture=f, date=cd["date"], montant=cd["montant"], mode=cd["mode"], payeur=cd["payeur"],
+                             reference_externe=cd["reference_externe"], justificatif=cd["justificatif"] or "",
+                             observations=cd["observations"], responsable=request.user)
                 p.full_clean()
                 p.save()
-                JournalActivite.ecrire("creation", p, request.user, module="finances", motif=f"Encaissement de {f.numero}")
+                JournalActivite.ecrire("creation", p, request.user, module="finances",
+                                       motif=f"{p.get_nature_display()} sur {f.numero or 'brouillon n°' + str(f.pk)}")
         except ValidationError as e:
             for champ, erreurs in getattr(e, "message_dict", {"__all__": e.messages}).items():
                 for err in erreurs:
@@ -89,18 +119,24 @@ def encaisser(request, pk):
             messages.error(request, " ".join(e.messages))
         else:
             f.refresh_from_db()
-            debut = f"Facture validée sous le numéro {f.numero}. " if a_valider else ""
-            messages.success(request, (f"{debut}Paiement de {cd['montant']:,.0f} Ar enregistré : il est entré dans la caisse. "
-                                       + ("La facture est payée." if f.statut == "payee"
-                                          else f"Reste à payer : {f.reste_a_payer:,.0f} Ar.")).replace(",", " "))
+            debut = f"Facture validée sous le numéro {f.numero}. " if valider else ""
+            if f.statut == "payee":
+                fin_txt = "La facture est entièrement payée."
+            elif f.statut == "brouillon":
+                fin_txt = (f"Avance enregistrée. Reste à payer : {f.reste_a_payer:,.0f} Ar. La facture reste en brouillon : "
+                           "elle se mettra à jour avec les km réels au retour, puis vous encaisserez le reste.")
+            else:
+                fin_txt = f"Reste à payer : {f.reste_a_payer:,.0f} Ar."
+            messages.success(request, (f"{debut}{p.get_nature_display()} de {cd['montant']:,.0f} Ar ({cd['mode']}) enregistré(e) : "
+                                       f"l'argent est entré dans la caisse. {fin_txt}").replace(",", " "))
             return redirect("fiche", cle="factures", pk=f.pk)
-    titre = ("Valider et encaisser" if a_valider else "Encaisser") + f" la facture {f.numero or ('brouillon n°' + str(f.pk))}"
+    nom = f.numero or ("brouillon n°" + str(f.pk))
     client = f.societe_cliente or f.client or "—"
     aide = (f"Facturée à {client} · total {f.total:,.0f} Ar · déjà payé {f.montant_paye:,.0f} Ar · reste {reste:,.0f} Ar."
             .replace(",", " "))
-    if a_valider:
-        aide += " En enregistrant, la facture reçoit son numéro définitif puis le paiement est ajouté à la caisse."
-    return render(request, "interface/encaisser.html", {"titre": titre, "f": f, "form": form, "aide": aide, "a_valider": a_valider})
+    return render(request, "interface/encaisser.html", {
+        "titre": f"Encaisser la facture {nom}", "f": f, "form": form, "aide": aide, "brouillon": brouillon,
+        "reste": reste, "paiements": f.paiements.filter(statut="valide").select_related("mode").order_by("date", "pk")})
 
 
 def _filtres(societe, mode):

@@ -11,8 +11,11 @@ def reprendre(apps, schema_editor):
     from finances import signals
     from finances.models import Depense, MouvementCaisse, Paiement
 
-    for p in Paiement.objects.all():
-        signals.paiement_vers_caisse(Paiement, p)
+    with schema_editor.connection.cursor() as c:
+        colonnes = [x.name for x in schema_editor.connection.introspection.get_table_description(c, "finances_paiement")]
+    if "nature" in colonnes:  # sinon : repris par la migration 0006
+        for p in Paiement.objects.all():
+            signals.paiement_vers_caisse(Paiement, p)
     for d in Depense.objects.all():
         signals.depense_vers_caisse(Depense, d)
     for r in DemandeRechargement.objects.filter(statut="effectuee"):

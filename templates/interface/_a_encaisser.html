@@ -9,8 +9,8 @@
     <td><a class="btn btn-primaire" href="{% url 'encaisser' f.pk %}"><i data-lucide="wallet"></i>Encaisser</a></td></tr>{% endfor %}
   {% for f in ae.brouillons %}<tr style="cursor:default"><td><a href="/m/factures/{{ f.pk }}/"><b>Brouillon n°{{ f.pk }}</b></a><br><small style="color:var(--doux)">{{ f.date|date:"d/m/Y" }}</small></td>
     <td>{{ f.demande.numero|default:"—" }}</td><td>{% if f.societe_cliente %}{{ f.societe_cliente.sigle }}{% else %}{{ f.client|default:"—" }}{% endif %}</td>
-    <td style="text-align:right;white-space:nowrap">{{ f.total|floatformat:0 }} Ar</td><td style="text-align:right;white-space:nowrap"><b>{{ f.total|floatformat:0 }} Ar</b></td>
-    <td><span class="badge badge-orange">Brouillon</span></td>
-    <td><a class="btn btn-wa" href="{% url 'encaisser' f.pk %}"><i data-lucide="badge-check"></i>Valider et encaisser</a></td></tr>{% endfor %}
+    <td style="text-align:right;white-space:nowrap">{{ f.total|floatformat:0 }} Ar</td><td style="text-align:right;white-space:nowrap"><b>{{ f.reste_a_payer|floatformat:0 }} Ar</b></td>
+    <td><span class="badge badge-orange">Brouillon{% if f.montant_paye %} · avance {{ f.montant_paye|floatformat:0 }} Ar{% endif %}</span></td>
+    <td><a class="btn btn-wa" href="{% url 'encaisser' f.pk %}"><i data-lucide="wallet"></i>Encaisser</a></td></tr>{% endfor %}
   </tbody></table></div></div>
 {% endif %}{% endwith %}

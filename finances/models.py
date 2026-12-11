@@ -227,9 +227,14 @@ class LigneFacture(models.Model):
 
 class Paiement(Horodatage):
     STATUTS = [("valide", "Validé"), ("annule", "Annulé")]
+    NATURES = [("total", "Paiement total"), ("avance", "Avance (acompte)"), ("solde", "Solde (reste payé)")]
 
     reference = models.CharField("référence", max_length=30, unique=True, editable=False)
     facture = models.ForeignKey(Facture, on_delete=models.PROTECT, related_name="paiements")
+    nature = models.CharField("type de paiement", max_length=8, choices=NATURES, default="total", editable=False)
+    payeur = models.CharField("payé par", max_length=150, blank=True, help_text="Nom de la personne qui a payé (facultatif).")
+    reference_externe = models.CharField("n° de chèque / référence de la transaction", max_length=80, blank=True,
+                                         help_text="Ex. : n° du chèque, référence MVola / Orange Money, n° du virement.")
     date = models.DateField(default=timezone.localdate)
     montant = models.DecimalField(**ARGENT, validators=[MinValueValidator(Decimal("0.01"))])
     mode = models.ForeignKey(ModePaiement, verbose_name="mode de paiement", on_delete=models.PROTECT)
@@ -252,15 +257,27 @@ class Paiement(Horodatage):
     def clean(self):
         if self.facture_id:
             f = self.facture
-            if f.statut in ("brouillon", "annulee"):
-                raise ValidationError("Paiement impossible sur une facture en brouillon ou annulée.")
+            if f.statut == "annulee":
+                raise ValidationError("Paiement impossible sur une facture annulée.")
             deja = f.paiements.filter(statut="valide").exclude(pk=self.pk).aggregate(t=Sum("montant"))["t"] or ZERO
             if self.montant and deja + self.montant > f.total:
                 raise ValidationError({"montant": f"Le paiement dépasse le reste à payer ({f.total - deja:,.0f} Ar).".replace(",", " ")})
 
+    def calculer_nature(self):
+        """Total d'un coup, avance (il restera à payer) ou solde (dernier paiement après des avances)."""
+        f = self.facture
+        deja = f.paiements.filter(statut="valide").exclude(pk=self.pk).aggregate(t=Sum("montant"))["t"] or ZERO
+        if f.statut != "brouillon" and deja + (self.montant or ZERO) >= f.total:
+            self.nature = "solde" if deja > 0 else "total"
+        else:
+            self.nature = "avance"
+        return self.nature
+
     def save(self, *args, **kwargs):
         if not self.reference:
             self.reference = SequenceDocument.prochain("paiement")
+        if self.statut == "valide" and self.facture_id:
+            self.calculer_nature()
         with transaction.atomic():
             super().save(*args, **kwargs)
             f = Facture.objects.select_for_update().get(pk=self.facture_id)

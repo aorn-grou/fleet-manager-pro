@@ -97,7 +97,7 @@ def annuler_demande(request, d):
             r.observations = (r.observations + "\n" if r.observations else "") + f"Annulée : {motif}"
             r.save()
         _statut(d, "annulee", request.user, motif)
-        d.factures.filter(statut="brouillon").update(statut="annulee")
+        d.factures.filter(statut="brouillon", montant_paye=0).update(statut="annulee")
     _notifier([d.demandeur], f"Demande {d.numero} annulée", motif, f"/m/demandes/{d.pk}/", "attention")
     return "Demande annulée : la voiture et le chauffeur sont de nouveau libres."
 

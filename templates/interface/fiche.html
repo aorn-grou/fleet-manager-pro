@@ -14,7 +14,7 @@
     <a class="btn btn-excel" href="{% url 'fiche_excel' module.cle obj.pk %}" title="Toute la fiche en Excel"><i data-lucide="file-spreadsheet"></i>Excel</a>
     <a class="btn btn-pdf" href="{% url 'fiche_pdf' module.cle obj.pk %}" title="Toute la fiche en PDF, prête à imprimer"><i data-lucide="file-text"></i>PDF</a>
     {% if module.cle == "vehicules" or module.cle == "motos" %}<a class="btn btn-excel" href="{% url 'fiche_suivi' obj.pk %}"><i data-lucide="file-spreadsheet"></i>Fiche de suivi Excel</a>{% endif %}
-    {% if module.cle == "factures" and perms.finances.add_paiement and not obj.est_avoir %}{% if obj.statut == "brouillon" %}<a class="btn btn-primaire" href="{% url 'encaisser' obj.pk %}" title="Donne le numéro définitif puis enregistre le paiement dans la caisse"><i data-lucide="wallet"></i>Valider et encaisser</a>{% elif obj.statut == "non_payee" or obj.statut == "partielle" %}<a class="btn btn-primaire" href="{% url 'encaisser' obj.pk %}"><i data-lucide="wallet"></i>Encaisser</a>{% endif %}{% endif %}
+    {% if module.cle == "factures" and perms.finances.add_paiement and not obj.est_avoir %}{% if obj.statut == "brouillon" %}<a class="btn btn-primaire" href="{% url 'encaisser' obj.pk %}" title="Paiement total (la facture est validée) ou avance (elle reste modifiable)"><i data-lucide="wallet"></i>Encaisser (total ou avance)</a>{% elif obj.statut == "non_payee" or obj.statut == "partielle" %}<a class="btn btn-primaire" href="{% url 'encaisser' obj.pk %}"><i data-lucide="wallet"></i>Encaisser</a>{% endif %}{% endif %}
     {% if module.cle == "factures" %}<a class="btn" href="{% url 'facture_imprimer' obj.pk %}" target="_blank"><i data-lucide="printer"></i>Imprimer / PDF</a>{% endif %}
     {% if modifiable %}<a class="btn" href="{% url 'modifier' module.cle obj.pk %}"><i data-lucide="pencil"></i>Modifier</a>{% endif %}
     {% if supprimable %}<form method="post" action="{% url 'supprimer' module.cle obj.pk %}" data-confirmer="Supprimer définitivement « {{ obj }} » ?">{% csrf_token %}<button class="btn btn-danger" type="submit" title="Supprimer"><i data-lucide="trash-2"></i></button></form>{% endif %}
@@ -44,6 +44,12 @@
     <div class="carte"><div class="carte-tete"><h2><i data-lucide="file-text"></i>Informations</h2></div>
       <dl class="details">{% for l, v in champs %}<div><dt>{{ l }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
     </div>
+    {% if module.cle == "factures" and obj.paiements.exists %}
+    <div class="carte"><div class="carte-tete"><h2><i data-lucide="hand-coins"></i>Paiements reçus</h2><span class="badge {% if obj.reste_a_payer %}badge-orange{% else %}badge-vert{% endif %}">{% if obj.reste_a_payer %}Reste {{ obj.reste_a_payer|floatformat:0 }} Ar{% else %}Tout est payé{% endif %}</span></div>
+      <div class="table-zone"><table class="tab"><thead><tr><th>Date</th><th>Type</th><th>Mode</th><th>Référence</th><th>Payé par</th><th style="text-align:right">Montant</th></tr></thead><tbody>
+      {% for p in obj.paiements.all %}<tr onclick="location.href='/m/paiements/{{ p.pk }}/'"{% if p.statut == "annule" %} style="opacity:.5;text-decoration:line-through"{% endif %}><td>{{ p.date|date:"d/m/Y" }}</td><td>{{ p.get_nature_display }}</td><td>{{ p.mode }}</td><td>{{ p.reference_externe|default:p.reference }}</td><td>{{ p.payeur|default:"—" }}</td><td style="text-align:right">{{ p.montant|floatformat:0 }} Ar</td></tr>{% endfor %}
+      </tbody></table></div></div>
+    {% endif %}
     {% for bloc in lignes %}
     <div class="carte"><div class="carte-tete"><h2><i data-lucide="list"></i>{{ bloc.titre }}</h2></div>
       {% if bloc.rangs %}<div class="table-zone"><table class="tab"><thead><tr>{% for e in bloc.entetes %}<th>{{ e }}</th>{% endfor %}</tr></thead>

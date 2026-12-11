@@ -381,3 +381,7 @@ dialog.fenetre::backdrop{background:rgba(15,23,42,.55);backdrop-filter:blur(3px)
 .caisse-entree,.caisse-sortie{padding:13px 22px;font-size:15px;font-weight:700;border:0;color:#fff}
 .caisse-entree{background:#10B981}.caisse-entree:hover{background:#059669}
 .caisse-sortie{background:#EF4444}.caisse-sortie:hover{background:#DC2626}
+.enc-choix{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:8px}
+.enc-option{display:flex;gap:10px;align-items:flex-start;padding:14px 16px;border:1.5px solid var(--bord,#e4e7ec);border-radius:14px;cursor:pointer}
+.enc-option:has(input:checked){border-color:#2563EB;background:#EFF6FF}[data-theme="dark"] .enc-option:has(input:checked){background:#0B1E44}
+.enc-option input{margin-top:4px}.enc-option b{display:block}.enc-option small{color:var(--doux,#667085)}

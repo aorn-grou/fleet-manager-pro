@@ -18,8 +18,8 @@ def paiement_vers_caisse(sender, instance, **kwargs):
     synchroniser_caisse(
         "paiement", instance, instance.statut == "valide",
         date=instance.date, sens="entree", montant=instance.montant, categorie="Paiement de facture",
-        libelle=f"Paiement facture {f.numero or ''} ({instance.reference})".replace("  ", " "),
-        mode=instance.mode, societe=f.societe_emettrice, beneficiaire=_qui(f), responsable=instance.responsable)
+        libelle=f"{instance.get_nature_display()} — facture {f.numero or ('brouillon n°' + str(f.pk))} ({instance.reference})",
+        mode=instance.mode, societe=f.societe_emettrice, beneficiaire=instance.payeur or _qui(f), responsable=instance.responsable)
 
 
 @receiver(post_save, sender=Depense)

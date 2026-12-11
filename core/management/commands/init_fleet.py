@@ -40,7 +40,8 @@ PERMS_SPECIALES = {
 REFERENCES = {
     ("parc", "CategoriePermis", "code"): ["A", "B", "C", "D", "E"],
     ("parc", "TypeCarburant", "nom"): ["Gasoil", "Essence", "Hybride", "Électrique"],
-    ("finances", "ModePaiement", "nom"): ["Espèces", "Virement bancaire", "Chèque", "Mobile Money", "Carte carburant", "Autres"],
+    ("finances", "ModePaiement", "nom"): ["Espèces", "MVola", "Orange Money", "Airtel Money", "Chèque", "Virement bancaire",
+                                         "Carte bancaire", "Mobile Money", "Carte carburant", "Autres"],
     ("finances", "CategorieDepense", "nom"): ["Carburant", "Entretien", "Réparation", "Assurance", "Visite technique",
                                              "Pneumatiques", "Pièces détachées", "Péage", "Parking", "Autres frais"],
     ("maintenance", "TypeEntretien", "nom"): ["Vidange", "Filtres", "Pneumatiques", "Freinage", "Batterie", "Distribution",

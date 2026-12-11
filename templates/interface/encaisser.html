@@ -1,16 +1,37 @@
 {% extends "interface/base.html" %}
 {% block contenu %}
-<div class="fil"><a href="{% url 'liste' 'paiements' %}">Paiements</a><i data-lucide="chevron-right" style="width:14px"></i><a href="{% url 'fiche' 'factures' f.pk %}">{{ f }}</a><i data-lucide="chevron-right" style="width:14px"></i><span>{{ titre }}</span></div>
+<div class="fil"><a href="{% url 'liste' 'paiements' %}">Paiements</a><i data-lucide="chevron-right" style="width:14px"></i><a href="{% url 'fiche' 'factures' f.pk %}">{{ f }}</a><i data-lucide="chevron-right" style="width:14px"></i><span>Encaisser</span></div>
 <div class="entete"><div><h1>{{ titre }}</h1><p>{{ aide }}</p></div></div>
-<form method="post" enctype="multipart/form-data" class="carte anti-double" novalidate>{% csrf_token %}
+{% if paiements %}<div class="carte" style="margin-bottom:14px"><div class="carte-tete"><h2><i data-lucide="history"></i>Déjà payé</h2></div>
+  <div class="table-zone"><table class="tab"><thead><tr><th>Date</th><th>Type</th><th>Mode</th><th>Référence</th><th style="text-align:right">Montant</th></tr></thead><tbody>
+  {% for p in paiements %}<tr style="cursor:default"><td>{{ p.date|date:"d/m/Y" }}</td><td>{{ p.get_nature_display }}</td><td>{{ p.mode }}</td><td>{{ p.reference_externe|default:p.reference }}</td><td style="text-align:right">{{ p.montant|floatformat:0 }} Ar</td></tr>{% endfor %}
+  </tbody></table></div></div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="carte anti-double" novalidate id="form-enc">{% csrf_token %}
   {% if form.non_field_errors %}<div class="carte-corps"><div class="encart attention"><i data-lucide="circle-alert"></i><div>{{ form.non_field_errors|join:" " }}</div></div></div>{% endif %}
-  {% if a_valider %}<div class="carte-corps" style="padding-bottom:0"><div class="encart info"><i data-lucide="badge-check"></i><div><b>1. Validation</b> : la facture reçoit son numéro définitif. <b>2. Paiement</b> : le montant entre dans la caisse. Les deux se font quand vous cliquez sur « Valider et encaisser ».</div></div></div>{% endif %}
-  <div class="carte-corps"><div class="form-grille">
-  {% for c in form %}<div class="champ{% if c.errors %} erreur{% endif %}"><label for="{{ c.id_for_label }}">{{ c.label }}{% if c.field.required %} <span style="color:var(--rouge)">*</span>{% endif %}</label>{{ c }}
-    {% for e in c.errors %}<div class="err" style="color:var(--rouge);font-size:12.5px;margin-top:4px">{{ e }}</div>{% endfor %}</div>{% endfor %}
+  <div class="carte-corps">
+    <label style="font-weight:700">{{ form.quoi.label }}</label>
+    <div class="enc-choix">{% for r in form.quoi %}<label class="enc-option">{{ r.tag }}<span><b>{{ r.choice_label }}</b><small>{% if forloop.first %}{{ reste|floatformat:0 }} Ar{% if brouillon %} — la facture reçoit son numéro définitif{% endif %}{% else %}il paiera le reste plus tard{% if brouillon %} — la facture reste modifiable{% endif %}{% endif %}</small></span></label>{% endfor %}</div>
+  </div>
+  <div class="carte-corps" style="padding-top:0"><div class="form-grille">
+  {% for c in form %}{% if c.name != "quoi" %}<div class="champ{% if c.errors %} erreur{% endif %}" id="champ-{{ c.name }}"><label for="{{ c.id_for_label }}">{{ c.label }}{% if c.field.required %} <span style="color:var(--rouge)">*</span>{% endif %}</label>{{ c }}
+    {% for e in c.errors %}<div class="err" style="color:var(--rouge);font-size:12.5px;margin-top:4px">{{ e }}</div>{% endfor %}</div>{% endif %}{% endfor %}
   </div></div>
   <div class="carte-corps" style="display:flex;gap:10px;justify-content:flex-end;border-top:1px solid var(--bord)">
     <a class="btn" href="{% url 'fiche' 'factures' f.pk %}">Annuler</a>
-    <button class="btn btn-primaire" type="submit"><i data-lucide="wallet"></i>{% if a_valider %}Valider et encaisser{% else %}Encaisser{% endif %}</button></div>
+    <button class="btn btn-primaire" type="submit"><i data-lucide="wallet"></i>Enregistrer le paiement</button></div>
 </form>
+<script>
+(function(){
+  var reste = "{{ reste|floatformat:0 }}".replace(/\s/g,"");
+  var m = document.getElementById("id_montant");
+  function maj(){
+    var tout = document.querySelector('input[name="quoi"]:checked').value === "tout";
+    m.readOnly = tout;
+    if (tout) m.value = reste; else if (m.value === reste) { m.value = ""; m.focus(); }
+    m.style.opacity = tout ? .7 : 1;
+  }
+  document.querySelectorAll('input[name="quoi"]').forEach(function(r){ r.addEventListener("change", maj); });
+  maj();
+})();
+</script>
 {% endblock %}
