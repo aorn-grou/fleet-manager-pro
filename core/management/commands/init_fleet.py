@@ -31,10 +31,11 @@ ROLES = {
                    "deplacements.deplacement": ["view"], "maintenance.incident": ["view"]},
 }
 PERMS_SPECIALES = {
-    "Administrateur": ["evaluations.valider_evaluation", "finances.valider_facture", "finances.annuler_facture"],
-    "Responsable financier": ["finances.valider_facture", "finances.annuler_facture"],
+    "Administrateur": ["evaluations.valider_evaluation", "finances.valider_facture", "finances.annuler_facture",
+                       "carburant.approuver_demanderechargement", "deplacements.approuver_demandedeplacement"],
+    "Responsable financier": ["finances.valider_facture", "finances.annuler_facture", "carburant.approuver_demanderechargement"],
     "Évaluateur": ["evaluations.valider_evaluation"],
-    "Gestionnaire du parc": ["evaluations.valider_evaluation"],
+    "Gestionnaire du parc": ["evaluations.valider_evaluation", "deplacements.approuver_demandedeplacement"],
 }
 
 REFERENCES = {

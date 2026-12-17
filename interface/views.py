@@ -11,6 +11,7 @@ from django.db import transaction
 from django.db.models import ProtectedError, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.models import Entreprise, JournalActivite, Notification
@@ -55,6 +56,8 @@ def filtrer_liste(request, module):
     from . import engins
 
     qs = engins.filtrer(qs, module, engins.engin_demande(request))
+    if module.cle == "demandes" and not _voit_toutes_demandes(request.user):
+        qs = qs.filter(demandeur=request.user)
     q = request.GET.get("q", "").strip()
     if q and module.recherche:
         cond = Q()
@@ -147,6 +150,8 @@ def _champs_affiches(obj):
 def fiche(request, cle, pk):
     module = _module(cle, request)
     obj = get_object_or_404(module.model, pk=pk)
+    if cle == "demandes" and obj.demandeur_id != request.user.pk and not _voit_toutes_demandes(request.user):
+        raise PermissionDenied
     actions = [a for nom in module.actions if (a := actions_metier.ACTIONS[nom]).visible(obj) and request.user.has_perm(a.perm)]
     lignes = []
     from django.apps import apps
@@ -186,6 +191,11 @@ def _resume_erreurs(form, jeux=()):
         return "Le formulaire contient des erreurs : vérifiez les champs en rouge."
     reste = len(lignes) - 2
     return " · ".join(lignes[:2]) + (f" (et {reste} autre{'s' if reste > 1 else ''} erreur{'s' if reste > 1 else ''} en rouge)" if reste > 0 else "")
+
+
+def _voit_toutes_demandes(user):
+    """Un simple demandeur ne voit que ses propres demandes ; les responsables voient tout."""
+    return user.is_superuser or user.has_perm("deplacements.approuver_demandedeplacement") or user.has_perm("deplacements.add_deplacement")
 
 
 def _etat_course(module, obj, user=None):
@@ -279,12 +289,28 @@ def editer(request, cle, pk=None):
     if module.lecture_seule:
         raise PermissionDenied
     obj = get_object_or_404(module.model, pk=pk) if pk else None
+    if obj is not None and cle == "demandes" and obj.demandeur_id != request.user.pk and not _voit_toutes_demandes(request.user):
+        raise PermissionDenied
     Form = formulaire(module)
     initial = {}
     if not pk:
         for champ in ("demandeur", "evaluateur", "responsable", "responsable_suivi"):
             if champ in Form.base_fields:
                 initial[champ] = request.user.pk
+        # Pré-remplissage depuis un lien (ex. « Demander une recharge » depuis une carte : ?carte=12)
+        for cle_get, val in request.GET.items():
+            if cle_get in Form.base_fields and val:
+                initial[cle_get] = val
+        if module.cle == "ravitaillements":
+            from parc.models import Vehicule
+
+            initial.setdefault("date", timezone.localtime().strftime("%Y-%m-%dT%H:%M"))
+            v = Vehicule.objects.filter(pk=initial.get("vehicule")).first() if str(initial.get("vehicule", "")).isdigit() else None
+            if v:
+                initial.setdefault("type_carburant", v.type_carburant_id)
+                initial.setdefault("kilometrage", v.km_actuel)
+                if v.chauffeur_principal_id:
+                    initial.setdefault("chauffeur", v.chauffeur_principal_id)
         if module.cle == "motos":
             initial.update(_valeurs_moto())
         if module.cle == "caisse-mouvements":
@@ -353,6 +379,9 @@ def editer(request, cle, pk=None):
                     messages.info(request, m)
                 for alerte in getattr(nouvel, "avertissements", lambda: [])():
                     messages.warning(request, alerte)
+                if (module.cle == "demandes" and not pk and nouvel.statut == "brouillon"
+                        and not request.user.has_perm("deplacements.approuver_demandedeplacement")):
+                    messages.success(request, actions_metier.soumettre_demande(request, nouvel))
                 if module.cle == "demandes" and request.user.has_perm("finances.add_facture"):
                     fe = actions_metier.facture_estimee(nouvel, request.user)
                     if fe:

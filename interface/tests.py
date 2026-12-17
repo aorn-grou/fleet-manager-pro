@@ -8,7 +8,8 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
-from core.models import QuestionSecrete
+from core.models import Notification, QuestionSecrete
+from deplacements.models import Deplacement
 from deplacements.models import DemandeDeplacement, Reservation
 from parc.models import CategoriePermis, CategorieVehicule, TypeCarburant, Vehicule
 
@@ -801,3 +802,115 @@ class AvancesEtModes(Interface):
         self.client.post(f"/factures/{f2.pk}/encaisser/", {"quoi": "tout", "date": "2026-12-12", "mode": ModePaiement.objects.get(nom="Espèces").pk})
         f2.refresh_from_db()
         self.assertEqual((f2.statut, Paiement.objects.get(facture=f2).nature), ("payee", "total"))
+
+
+class DemandesDuTelephone(Interface):
+    """Plein rapide, recharge validée, odomètre cohérent, demandes des employés validées par l'admin."""
+
+    def _base(self):
+        from core.models import Societe
+        from parc.models import Chauffeur
+        from carburant.models import CarteCarburant
+
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMM")
+        c = Chauffeur.objects.create(matricule="C9", nom="Rabe", prenom="Jean", numero_permis="P9", societe=imm)
+        Vehicule.objects.filter(pk=self.v.pk).update(chauffeur_principal=c, km_actuel=5000)
+        self.v.refresh_from_db()
+        carte = CarteCarburant.objects.create(numero="7319999", fournisseur="Total", societe=imm, vehicule=self.v, solde_initial=500000)
+        return imm, c, carte
+
+    def test_nouveau_plein_prerempli(self):
+        from carburant.models import Ravitaillement
+
+        imm, c, carte = self._base()
+        self.assertContains(self.client.get("/"), "Nouveau plein")
+        self.assertContains(self.client.get("/plein/"), "1234 TBA")
+        r = self.client.get(f"/plein/?vehicule={self.v.pk}")
+        self.assertRedirects(r, f"/m/ravitaillements/nouveau/?vehicule={self.v.pk}", fetch_redirect_response=False)
+        f = self.client.get(r["Location"]).context["form"]
+        self.assertEqual(int(f.initial["kilometrage"]), 5000)
+        self.assertEqual(int(f.initial["chauffeur"]), c.pk)
+        rav = Ravitaillement.objects.create(vehicule=self.v, date=timezone.now(), quantite_litres=40, prix_litre=5000,
+                                            kilometrage=5300, type_carburant=self.v.type_carburant)
+        self.assertEqual((rav.chauffeur, rav.carte, rav.nom_personne), (c, carte, "Rabe Jean"))
+        self.assertContains(self.client.get(f"/m/ravitaillements/{rav.pk}/"), "Pas de photo du ticket")
+
+    def test_recharge_validee_avant_sortie_de_caisse(self):
+        from carburant.models import DemandeRechargement
+        from finances.models import MouvementCaisse
+
+        imm, c, carte = self._base()
+        r = self.client.get(f"/m/cartes/{carte.pk}/")
+        self.assertContains(r, "Demander une recharge")
+        # le solde ne se change plus à la main
+        carte.solde_initial = 9000000
+        with self.assertRaises(ValidationError):
+            carte.full_clean()
+        # un employé demande, il ne peut pas approuver
+        u = avec_question(User.objects.create_user("compta", password="Parc-Auto-2026!"))
+        u.groups.add(Group.objects.get(name="Gestionnaire du parc"))
+        d = DemandeRechargement.objects.create(carte=carte, montant_propose=300000)
+        self.assertEqual(d.solde_au_moment, 500000)
+        self.client.force_login(u)
+        self.client.post(f"/m/rechargements/{d.pk}/action/soumettre_recharge/")
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "en_attente")
+        self.client.post(f"/m/rechargements/{d.pk}/action/approuver_recharge/")
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "en_attente")                       # refusé : il faut l'administrateur
+        self.assertFalse(MouvementCaisse.objects.filter(source="rechargement").exists())
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get("/"), "recharge de carte à valider")
+        self.client.post(f"/m/rechargements/{d.pk}/action/approuver_recharge/")
+        self.client.post(f"/m/rechargements/{d.pk}/action/confirmer_recharge/")
+        d.refresh_from_db()
+        carte.refresh_from_db()
+        self.assertEqual((d.statut, carte.solde_actuel), ("effectuee", 800000))
+        self.assertTrue(MouvementCaisse.objects.filter(source="rechargement", sens="sortie", montant=300000).exists())
+
+    def test_odometre_coherent(self):
+        imm, c, carte = self._base()
+        t = timezone.now() + timedelta(days=1)
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=8),
+                                              lieu_depart="Tana", destination="Ivato", motif="Mission", distance_estimee=20,
+                                              vehicule_demande=self.v, chauffeur=c, societe=imm, statut="approuvee")
+        h = t.strftime("%Y-%m-%dT%H:%M")
+        r = self.client.post(f"/demandes/{d.pk}/depart/", {"depart_reel": h, "km_depart": "4000"})
+        self.assertContains(r, "dernier kilométrage connu")
+        self.assertContains(r, "Odomètre au départ")
+        self.client.post(f"/demandes/{d.pk}/depart/", {"depart_reel": h, "km_depart": "5000"})
+        rt = (t + timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M")
+        r = self.client.post(f"/demandes/{d.pk}/retour/", {"retour_reel": rt, "km_retour": "5200"})
+        self.assertContains(r, "plus du double")
+        r = self.client.post(f"/demandes/{d.pk}/retour/", {"retour_reel": rt, "km_retour": "5200", "confirmer_km": "on"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(Deplacement.objects.get(demande=d).distance_reelle, 200)
+
+    def test_employe_demande_admin_valide(self):
+        u = avec_question(User.objects.create_user("employe", password="Parc-Auto-2026!"))
+        u.groups.add(Group.objects.get(name="Demandeur"))
+        autre = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=timezone.now() + timedelta(days=2),
+                                                  retour_prevu=timezone.now() + timedelta(days=2, hours=2),
+                                                  lieu_depart="A", destination="B", motif="Admin")
+        self.client.force_login(u)
+        self.assertEqual(self.client.get("/whatsapp/").status_code, 200)
+        t = (timezone.localtime() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+        f = (timezone.localtime() + timedelta(days=1, hours=3)).strftime("%Y-%m-%dT%H:%M")
+        r = self.client.post("/m/demandes/nouveau/", {"demandeur": u.pk, "type_course": "planifiee", "depart_prevu": t,
+                                                      "retour_prevu": f, "lieu_depart": "IMM Anosy", "destination": "Ivandry",
+                                                      "motif": "Course", "nb_passagers": 1,
+                                                      "l0-TOTAL_FORMS": 0, "l0-INITIAL_FORMS": 0})
+        self.assertEqual(r.status_code, 302)
+        d = DemandeDeplacement.objects.get(demandeur=u)
+        self.assertEqual(d.statut, "en_attente")                       # envoyée tout de suite à l'admin
+        self.assertTrue(Notification.objects.filter(destinataire=self.admin).exists())
+        self.client.post(f"/m/demandes/{d.pk}/action/approuver_demande/")
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "en_attente")                       # l'employé ne peut pas s'auto-valider
+        self.assertNotContains(self.client.get("/m/demandes/"), autre.numero)   # ne voit que ses demandes
+        self.assertEqual(self.client.get(f"/m/demandes/{autre.pk}/").status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get("/"), "demande de déplacement à valider")
+        self.client.post(f"/m/demandes/{d.pk}/action/approuver_demande/")
+        d.refresh_from_db()
+        self.assertEqual(d.statut, "approuvee")

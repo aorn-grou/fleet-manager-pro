@@ -51,7 +51,7 @@ def soumettre_demande(request, d):
               f"{'URGENCE — ' if urgent else ''}Nouvelle demande de déplacement {d.numero}",
               f"{d.trajet}, départ le {localtime(d.depart_prevu):%d/%m/%Y %H:%M}", f"/m/demandes/{d.pk}/",
               "urgent" if urgent else "attention")
-    return "Demande envoyée pour validation."
+    return "Demande envoyée à l'administrateur pour validation : vous serez prévenu(e) dès qu'elle est approuvée."
 
 
 def approuver_demande(request, d):
@@ -219,8 +219,16 @@ def valider_ravitaillement(request, r, force=False):
 
 
 def soumettre_recharge(request, d):
+    from django.contrib.auth.models import User
+    from django.db.models import Q
+
     _statut(d, "en_attente", request.user)
-    return "Demande de rechargement envoyée pour approbation."
+    chefs = User.objects.filter(Q(is_superuser=True) | Q(groups__permissions__codename="approuver_demanderechargement"),
+                                is_active=True).distinct()
+    _notifier(chefs, f"Recharge à valider : carte {d.carte.numero}",
+              f"{d.numero} — {(d.montant_valide or d.montant_propose):,.0f} Ar demandés par {request.user}.".replace(",", " "),
+              f"/m/rechargements/{d.pk}/", priorite="attention")
+    return "Demande de rechargement envoyée : l'administrateur doit la valider avant que l'argent sorte."
 
 
 def approuver_recharge(request, d):
@@ -240,7 +248,8 @@ def confirmer_recharge(request, d):
     from carburant.services import confirmer_recharge as confirmer
 
     confirmer(d, request.user)
-    return "Recharge confirmée : le solde de la carte est à jour."
+    return (f"Recharge confirmée : le solde de la carte est à jour et {(d.montant_valide or d.montant_propose):,.0f} Ar "
+            "sont sortis de la caisse.").replace(",", " ")
 
 
 # --- Évaluations et factures --------------------------------------------------
@@ -285,9 +294,9 @@ ACTIONS = {a.nom: a for a in [
       confirmation="Préparer un avoir sur cette facture ?"),
     A("soumettre_demande", "Envoyer pour validation", "send", "primaire", "deplacements.change_demandedeplacement",
       lambda o: o.statut == "brouillon", soumettre_demande),
-    A("approuver_demande", "Approuver", "check", "succes", "deplacements.change_demandedeplacement",
+    A("approuver_demande", "Approuver", "check", "succes", "deplacements.approuver_demandedeplacement",
       lambda o: o.statut == "en_attente", approuver_demande, confirmation="Approuver cette demande ?"),
-    A("refuser_demande", "Refuser", "x", "danger", "deplacements.change_demandedeplacement",
+    A("refuser_demande", "Refuser", "x", "danger", "deplacements.approuver_demandedeplacement",
       lambda o: o.statut in ("brouillon", "en_attente"), refuser_demande, motif=True),
     A("annuler_demande", "Annuler la course", "ban", "danger", "deplacements.change_demandedeplacement",
       _annulable, annuler_demande, motif=True, confirmation="Annuler cette course ? La voiture sera libérée."),
@@ -303,12 +312,13 @@ ACTIONS = {a.nom: a for a in [
       lambda req, o: valider_ravitaillement(req, o, force=True), confirmation="Confirmer que les anomalies ont été vérifiées ?"),
     A("soumettre_recharge", "Envoyer pour approbation", "send", "primaire", "carburant.change_demanderechargement",
       lambda o: o.statut == "brouillon", soumettre_recharge),
-    A("approuver_recharge", "Approuver", "check", "succes", "carburant.change_demanderechargement",
+    A("approuver_recharge", "Approuver", "check", "succes", "carburant.approuver_demanderechargement",
       lambda o: o.statut in ("brouillon", "en_attente"), approuver_recharge),
-    A("refuser_recharge", "Refuser", "x", "danger", "carburant.change_demanderechargement",
+    A("refuser_recharge", "Refuser", "x", "danger", "carburant.approuver_demanderechargement",
       lambda o: o.statut in ("brouillon", "en_attente"), refuser_recharge, motif=True),
-    A("confirmer_recharge", "Confirmer la recharge réelle", "battery-full", "succes", "carburant.change_demanderechargement",
-      lambda o: o.statut == "approuvee", confirmer_recharge, confirmation="La recharge a-t-elle réellement été faite ?"),
+    A("confirmer_recharge", "Confirmer la recharge réelle", "battery-full", "succes", "carburant.approuver_demanderechargement",
+      lambda o: o.statut == "approuvee", confirmer_recharge,
+      confirmation="La recharge a-t-elle réellement été faite ? Le montant sortira de la caisse."),
     A("valider_evaluation", "Valider l'évaluation", "badge-check", "succes", "evaluations.valider_evaluation",
       lambda o: o.statut == "brouillon", valider_evaluation, confirmation="Une évaluation validée ne se modifie plus. Continuer ?"),
     A("valider_facture", "Valider et numéroter", "stamp", "succes", "finances.valider_facture",

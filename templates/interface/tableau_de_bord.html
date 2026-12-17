@@ -9,7 +9,8 @@
     {% if perms.deplacements.add_demandedeplacement %}<a href="/m/demandes/nouveau/"><i data-lucide="plus"></i>Demande de déplacement</a>
     <a href="/whatsapp/"><i data-lucide="message-circle"></i>Demande depuis WhatsApp</a>{% endif %}
     {% if perms.finances.view_facture %}<a href="/m/factures/"><i data-lucide="receipt"></i>Facturation</a>{% endif %}
-    {% if perms.carburant.add_ravitaillement %}<a href="/m/ravitaillements/nouveau/"><i data-lucide="fuel"></i>Ravitaillement</a>{% endif %}
+    {% if perms.carburant.add_ravitaillement %}<a href="/plein/"><i data-lucide="fuel"></i>Nouveau plein</a>{% endif %}
+    {% if perms.carburant.add_demanderechargement %}<a href="/m/rechargements/nouveau/"><i data-lucide="battery-charging"></i>Demander une recharge</a>{% endif %}
     {% if perms.parc.add_vehicule %}<a href="/m/vehicules/nouveau/"><i data-lucide="car"></i>Véhicule</a>{% endif %}
     {% if perms.parc.add_chauffeur %}<a href="/m/chauffeurs/nouveau/"><i data-lucide="user-plus"></i>Chauffeur</a>{% endif %}
     <a href="/assistant/"><i data-lucide="sparkles"></i>Poser une question</a>

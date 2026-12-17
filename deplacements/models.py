@@ -66,6 +66,7 @@ class DemandeDeplacement(Horodatage):
         verbose_name = "demande de déplacement"
         verbose_name_plural = "demandes de déplacement"
         ordering = ["-depart_prevu"]
+        permissions = [("approuver_demandedeplacement", "Peut approuver ou refuser les demandes de déplacement")]
         constraints = [models.CheckConstraint(condition=Q(retour_prevu__gt=models.F("depart_prevu")), name="demande_retour_apres_depart")]
 
     def __str__(self):

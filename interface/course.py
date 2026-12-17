@@ -45,18 +45,55 @@ def etat_course(d):
 
 class FormDepart(forms.Form):
     depart_reel = forms.DateTimeField(label="Date et heure de départ", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
-    km_depart = forms.IntegerField(label="Kilométrage au départ (compteur)", min_value=0)
+    km_depart = forms.IntegerField(label="Odomètre au départ (km lus sur le compteur ou le GPS)", min_value=0)
     carburant_depart = forms.CharField(label="Niveau de carburant au départ", required=False,
                                        widget=forms.TextInput(attrs={"placeholder": "Ex. : plein, 3/4, moitié"}))
     etat_depart = forms.CharField(label="État du véhicule au départ (facultatif)", required=False, widget=forms.Textarea(attrs={"rows": 2}))
+    confirmer_km = forms.BooleanField(label="Je confirme ce kilométrage malgré l'alerte", required=False)
+
+    def __init__(self, *args, vehicule=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.vehicule = vehicule
+
+    def clean(self):
+        cd = super().clean()
+        km, v = cd.get("km_depart"), self.vehicule
+        if km is not None and v is not None and v.km_actuel and km < v.km_actuel and not cd.get("confirmer_km"):
+            self.add_error("km_depart", f"Le dernier kilométrage connu de {v.immatriculation} est {v.km_actuel} km : "
+                                        f"{km} km est plus petit. Vérifiez l'odomètre (compteur ou GPS), "
+                                        "ou cochez la case de confirmation.")
+        return cd
 
 
 class FormRetour(forms.Form):
     retour_reel = forms.DateTimeField(label="Date et heure de retour", widget=forms.DateTimeInput(attrs={"type": "datetime-local"}))
-    km_retour = forms.IntegerField(label="Kilométrage au retour (compteur)", min_value=0)
+    km_retour = forms.IntegerField(label="Odomètre au retour (km lus sur le compteur ou le GPS)", min_value=0)
     frais_supplementaires = forms.DecimalField(label="Frais supplémentaires (Ar) : péage, parking…", required=False, min_value=0)
     carburant_retour = forms.CharField(label="Niveau de carburant au retour", required=False)
     incidents = forms.CharField(label="Incidents ou remarques (facultatif)", required=False, widget=forms.Textarea(attrs={"rows": 2}))
+    confirmer_km = forms.BooleanField(label="Je confirme ce kilométrage malgré l'alerte", required=False)
+
+    def __init__(self, *args, deplacement=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.deplacement = deplacement
+
+    def clean(self):
+        cd = super().clean()
+        km, dep = cd.get("km_retour"), self.deplacement
+        if km is None or dep is None or cd.get("confirmer_km"):
+            return cd
+        if km < dep.km_depart:
+            return cd  # le modèle refuse déjà ce cas
+        distance = km - dep.km_depart
+        prevue = dep.demande.distance_estimee if dep.demande_id else None
+        if prevue and distance > 20 and distance > 2 * float(prevue):
+            self.add_error("km_retour", f"{distance} km parcourus alors que le trajet prévu fait environ {prevue:.0f} km "
+                                        "(plus du double). Vérifiez l'odomètre (compteur ou GPS), "
+                                        "ou cochez la case de confirmation si le détour est réel.")
+        elif distance > 1500:
+            self.add_error("km_retour", f"{distance} km en une seule course, cela paraît beaucoup. Vérifiez l'odomètre, "
+                                        "ou cochez la case de confirmation.")
+        return cd
 
 
 def _maintenant():
@@ -82,9 +119,10 @@ def depart(request, pk):
     if manque:
         messages.error(request, f"Choisissez d'abord {' et '.join(manque)} dans la demande (bouton « Modifier »), puis revenez ici.")
         return redirect("fiche", cle="demandes", pk=d.pk)
-    form = _styliser(FormDepart(request.POST or None, initial={"depart_reel": _maintenant(), "km_depart": v.km_actuel}))
+    form = _styliser(FormDepart(request.POST or None, vehicule=v, initial={"depart_reel": _maintenant(), "km_depart": v.km_actuel}))
     if request.method == "POST" and form.is_valid():
-        dep = Deplacement(demande=d, vehicule=v, chauffeur=c, **form.cleaned_data)
+        donnees = {k: val for k, val in form.cleaned_data.items() if k != "confirmer_km"}
+        dep = Deplacement(demande=d, vehicule=v, chauffeur=c, **donnees)
         try:
             dep.full_clean()
             dep.save()
@@ -113,7 +151,7 @@ def retour(request, pk):
     if dep.statut != "en_cours":
         messages.info(request, "Le retour de cette course est déjà enregistré.")
         return redirect("fiche", cle="demandes", pk=d.pk)
-    form = _styliser(FormRetour(request.POST or None, initial={"retour_reel": _maintenant()}))
+    form = _styliser(FormRetour(request.POST or None, deplacement=dep, initial={"retour_reel": _maintenant()}))
     if request.method == "POST" and form.is_valid():
         cd = form.cleaned_data
         dep.retour_reel, dep.km_retour = cd["retour_reel"], cd["km_retour"]

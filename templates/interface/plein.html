@@ -1,0 +1,18 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' 'ravitaillements' %}">Ravitaillements</a><i data-lucide="chevron-right" style="width:14px"></i><span>Nouveau plein</span></div>
+<div class="entete"><div><h1>Nouveau plein de carburant</h1>
+  <p>Choisissez le véhicule : le formulaire s'ouvre avec la date, le chauffeur, la carte, le carburant et le kilométrage déjà remplis.</p></div></div>
+<div class="carte"><div class="carte-corps" style="display:grid;gap:16px">
+  <div class="encart info"><i data-lucide="camera"></i><div>
+    N'oubliez pas : <b>la photo du ticket</b> et <b>le nom de la personne</b> qui a fait le plein. Le kilométrage doit être celui de l'<b>odomètre</b> (compteur ou GPS).</div></div>
+  <form method="get" style="display:grid;gap:12px;max-width:520px">
+    <label for="vehicule"><b>Véhicule ou moto</b></label>
+    <select name="vehicule" id="vehicule" class="inp" required>
+      <option value="">— Choisir —</option>
+      {% for v in vehicules %}<option value="{{ v.pk }}">{{ v.immatriculation }} · {{ v.marque }} {{ v.modele }}{% if v.chauffeur_principal %} · {{ v.chauffeur_principal }}{% endif %}</option>{% endfor %}
+    </select>
+    <button class="btn btn-primaire" type="submit"><i data-lucide="fuel"></i>Continuer</button>
+  </form>
+</div></div>
+{% endblock %}

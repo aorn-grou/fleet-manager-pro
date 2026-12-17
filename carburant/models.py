@@ -49,6 +49,13 @@ class CarteCarburant(Horodatage):
     def __str__(self):
         return f"Carte {self.numero}"
 
+    def clean(self):
+        if self.pk:
+            avant = type(self).objects.filter(pk=self.pk).values_list("solde_initial", flat=True).first()
+            if avant is not None and Decimal(str(self.solde_initial)) != avant:
+                raise ValidationError({"solde_initial": "Le solde d'une carte ne se change pas à la main : faites une "
+                                                        "« Demande de rechargement », validée par l'administrateur."})
+
     def save(self, *args, **kwargs):
         if self._state.adding:
             self.solde_actuel = self.solde_initial
@@ -149,7 +156,9 @@ class Ravitaillement(Horodatage):
     mode_paiement = models.ForeignKey("finances.ModePaiement", null=True, blank=True, on_delete=models.PROTECT,
                                       help_text="Vide si payé avec la carte carburant.")
     numero_ticket = models.CharField("numéro du ticket", max_length=60, blank=True)
-    justificatif = models.ImageField("photo du justificatif", upload_to="carburant/tickets/%Y/%m/", blank=True)
+    nom_personne = models.CharField("nom de la personne qui a fait le plein", max_length=120, blank=True,
+                                    help_text="Rempli tout seul avec le chauffeur ; à changer si c'est quelqu'un d'autre.")
+    justificatif = models.ImageField("photo du ticket de carburant", upload_to="carburant/tickets/%Y/%m/", blank=True)
     km_parcourus = models.PositiveIntegerField("km depuis le plein précédent", null=True, blank=True, editable=False)
     consommation = models.DecimalField("consommation (L/100 km)", max_digits=6, decimal_places=1, null=True, blank=True,
                                        editable=False)
@@ -191,9 +200,35 @@ class Ravitaillement(Horodatage):
                     self.cout_km = (self.montant / km).quantize(Decimal("1"), ROUND_HALF_UP)
         return self.montant
 
+    def completer(self):
+        """Chauffeur, carte et nom de la personne remplis tout seuls à partir du véhicule s'ils sont vides."""
+        if self.vehicule_id:
+            v = self.vehicule
+            if not self.chauffeur_id and v.chauffeur_principal_id:
+                self.chauffeur_id = v.chauffeur_principal_id
+            if not self.carte_id:
+                carte = CarteCarburant.objects.filter(vehicule_id=v.pk, statut="active").first()
+                if carte:
+                    self.carte = carte
+        if not self.nom_personne and self.chauffeur_id:
+            c = self.chauffeur
+            self.nom_personne = f"{c.nom} {c.prenom}".strip()
+
+    def avertissements(self):
+        alertes = []
+        if not self.justificatif:
+            alertes.append("Pas de photo du ticket de carburant : ajoutez-la (bouton Modifier) pour garder une preuve.")
+        if not self.nom_personne:
+            alertes.append("Le nom de la personne qui a fait le plein n'est pas indiqué.")
+        if self.vehicule_id and self.kilometrage is not None and self.vehicule.km_actuel and self.kilometrage < self.vehicule.km_actuel:
+            alertes.append(f"Kilométrage {self.kilometrage} km inférieur au dernier connu du véhicule "
+                           f"({self.vehicule.km_actuel} km) : vérifiez l'odomètre.")
+        return alertes
+
     def save(self, *args, **kwargs):
         if not self.numero:
             self.numero = SequenceDocument.prochain("ravitaillement")
+        self.completer()
         self.calculer()
         super().save(*args, **kwargs)
 
@@ -208,9 +243,10 @@ class DemandeRechargement(Horodatage):
     numero = models.CharField("numéro", max_length=30, unique=True, editable=False)
     carte = models.ForeignKey(CarteCarburant, on_delete=models.PROTECT, related_name="demandes_rechargement")
     vehicule = models.ForeignKey(Vehicule, null=True, blank=True, on_delete=models.SET_NULL)
-    solde_au_moment = models.DecimalField("solde au moment de la demande", **ARGENT)
-    seuil_minimal = models.DecimalField(**ARGENT)
-    montant_propose = models.DecimalField("montant proposé", **ARGENT)
+    solde_au_moment = models.DecimalField("solde au moment de la demande", **ARGENT, default=0)
+    seuil_minimal = models.DecimalField(**ARGENT, default=0)
+    montant_propose = models.DecimalField("montant demandé (Ar)", **ARGENT, default=0,
+                                          help_text="Montant à mettre sur la carte. L'administrateur peut le corriger en validant.")
     montant_valide = models.DecimalField("montant validé", **ARGENT, null=True, blank=True)
     calcul_explique = models.TextField("explication du calcul", blank=True)
     motif = models.CharField(max_length=255, blank=True)
@@ -222,6 +258,7 @@ class DemandeRechargement(Horodatage):
         verbose_name = "demande de rechargement"
         verbose_name_plural = "demandes de rechargement"
         ordering = ["-cree_le"]
+        permissions = [("approuver_demanderechargement", "Peut approuver et confirmer les recharges de cartes")]
         constraints = [
             # Empêche les demandes en double pour une même carte.
             models.UniqueConstraint(
@@ -233,7 +270,18 @@ class DemandeRechargement(Horodatage):
     def __str__(self):
         return f"{self.numero} — {self.carte}"
 
+    def clean(self):
+        if self._state.adding and self.carte_id and not self.montant_propose and not self.montant_valide:
+            raise ValidationError({"montant_propose": "Indiquez le montant à mettre sur la carte."})
+
     def save(self, *args, **kwargs):
         if not self.numero:
             self.numero = SequenceDocument.prochain("rechargement")
+        if self._state.adding and self.carte_id:
+            if not self.solde_au_moment:
+                self.solde_au_moment = self.carte.solde_actuel
+            if not self.seuil_minimal:
+                self.seuil_minimal = self.carte.seuil_minimal
+            if not self.vehicule_id:
+                self.vehicule_id = self.carte.vehicule_id
         super().save(*args, **kwargs)

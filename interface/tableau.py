@@ -130,6 +130,20 @@ def donnees(user):
                             f"{v.conso_moyenne} L/100 km pour {v.conso_theorique} prévus".replace(".", ","), f"/m/vehicules/{v.pk}/"))
     for c in bas[:8]:
         alertes.append(("attention", "battery-low", f"{c} sous le seuil", f"Solde {ar(c.solde_actuel)} / seuil {ar(c.seuil_minimal)}", f"/m/cartes/{c.pk}/"))
+    from carburant.models import DemandeRechargement, Ravitaillement as _Rav
+
+    n_rec = DemandeRechargement.objects.filter(statut="en_attente").count()
+    if n_rec:
+        alertes.append(("urgent", "battery-charging", f"{n_rec} recharge{'s' if n_rec > 1 else ''} de carte à valider",
+                        "L'argent ne sort de la caisse qu'après validation", "/m/rechargements/?statut=en_attente"))
+    n_dem = DemandeDeplacement.objects.filter(statut="en_attente").count()
+    if n_dem:
+        alertes.append(("attention", "clipboard-check", f"{n_dem} demande{'s' if n_dem > 1 else ''} de déplacement à valider",
+                        "Demandes des employés en attente de l'administrateur", "/m/demandes/?statut=en_attente"))
+    n_sans_ticket = _Rav.objects.filter(justificatif="").exclude(statut="annule").filter(date__date__gte=debut_mois).count()
+    if n_sans_ticket:
+        alertes.append(("info", "camera-off", f"{n_sans_ticket} plein{'s' if n_sans_ticket > 1 else ''} sans photo du ticket",
+                        "Ce mois-ci : ajoutez la photo pour garder une preuve", "/m/ravitaillements/"))
     n_inc = Incident.objects.exclude(statut__in=["resolu", "cloture"]).count()
     if n_inc:
         alertes.append(("info", "triangle-alert", f"{n_inc} incident{'s' if n_inc > 1 else ''} non résolu{'s' if n_inc > 1 else ''}", "Suivi à assurer", "/m/incidents/"))

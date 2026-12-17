@@ -13,6 +13,8 @@
     {% endfor %}
     <a class="btn btn-excel" href="{% url 'fiche_excel' module.cle obj.pk %}" title="Toute la fiche en Excel"><i data-lucide="file-spreadsheet"></i>Excel</a>
     <a class="btn btn-pdf" href="{% url 'fiche_pdf' module.cle obj.pk %}" title="Toute la fiche en PDF, prête à imprimer"><i data-lucide="file-text"></i>PDF</a>
+    {% if module.cle == "vehicules" or module.cle == "motos" %}{% if perms.carburant.add_ravitaillement %}<a class="btn" href="/plein/?vehicule={{ obj.pk }}"><i data-lucide="fuel"></i>Nouveau plein</a>{% endif %}{% endif %}
+    {% if module.cle == "cartes" and perms.carburant.add_demanderechargement %}<a class="btn" href="/m/rechargements/nouveau/?carte={{ obj.pk }}"><i data-lucide="battery-charging"></i>Demander une recharge</a>{% endif %}
     {% if module.cle == "vehicules" or module.cle == "motos" %}<a class="btn btn-excel" href="{% url 'fiche_suivi' obj.pk %}"><i data-lucide="file-spreadsheet"></i>Fiche de suivi Excel</a>{% endif %}
     {% if module.cle == "factures" and perms.finances.add_paiement and not obj.est_avoir %}{% if obj.statut == "brouillon" %}<a class="btn btn-primaire" href="{% url 'encaisser' obj.pk %}" title="Paiement total (la facture est validée) ou avance (elle reste modifiable)"><i data-lucide="wallet"></i>Encaisser (total ou avance)</a>{% elif obj.statut == "non_payee" or obj.statut == "partielle" %}<a class="btn btn-primaire" href="{% url 'encaisser' obj.pk %}"><i data-lucide="wallet"></i>Encaisser</a>{% endif %}{% endif %}
     {% if module.cle == "factures" %}<a class="btn" href="{% url 'facture_imprimer' obj.pk %}" target="_blank"><i data-lucide="printer"></i>Imprimer / PDF</a>{% endif %}
