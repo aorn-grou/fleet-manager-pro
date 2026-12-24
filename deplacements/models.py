@@ -279,7 +279,7 @@ class Deplacement(Horodatage):
 
 class ReleveKilometrage(models.Model):
     SOURCES = [("deplacement", "Déplacement"), ("ravitaillement", "Ravitaillement"), ("affectation", "Affectation"),
-               ("entretien", "Entretien"), ("manuel", "Saisie manuelle")]
+               ("entretien", "Entretien"), ("manuel", "Saisie manuelle"), ("gps", "Capture GPS")]
 
     vehicule = models.ForeignKey(Vehicule, on_delete=models.CASCADE, related_name="releves_km")
     date = models.DateTimeField()

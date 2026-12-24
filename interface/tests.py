@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError
 """Tests de la nouvelle interface : toutes les pages s'ouvrent, actions métier, droits."""
 from datetime import timedelta
 from decimal import Decimal
+import json
 
 from django.contrib.auth.models import Group, User
 from django.core.management import call_command
@@ -914,3 +915,51 @@ class DemandesDuTelephone(Interface):
         self.client.post(f"/m/demandes/{d.pk}/action/approuver_demande/")
         d.refresh_from_db()
         self.assertEqual(d.statut, "approuvee")
+
+
+class KilometrageCaptureGPS(Interface):
+    """Texte lu (OCR) sur une capture du logiciel GPS → véhicules et odomètres, contrôlés puis enregistrés."""
+    LISTE = ("Traceurs Événements Adresses Historique\nIMM 1234 TBA Hilux En mouvement Odomètre 87 148 km\n"
+             "AROVY 5548TBF L200 Arrêté Odomètre 123456 km\n\nMoto 0123 TAB Hors ligne Odomètre 15 980 km\n")
+    FICHE = "5548 TBF\n\nVitesse\nMoteur\nOdomètre\n\nDernière position\n\n0 km/h\nArrêté\n123 900 km\n\nAntananarivo\n"
+
+    def _base(self):
+        gas = TypeCarburant.objects.get(nom="Gasoil")
+        self.v2 = Vehicule.objects.create(code="V9", marque="Mitsubishi", modele="L200", categorie=self.cat, immatriculation="5548 TBF",
+                                          type_carburant=gas, capacite_reservoir=75, km_initial=120000)
+        Vehicule.objects.filter(pk=self.v.pk).update(km_actuel=87000)
+        self.v.refresh_from_db()
+
+    def test_lecture_liste_et_fiche(self):
+        from .gps_capture import analyser_texte, kms_de
+
+        self._base()
+        r = {x["vehicule"].immatriculation: x["km"] for x in analyser_texte(self.LISTE)}
+        self.assertEqual(r, {"1234 TBA": 87148, "5548 TBF": 123456})
+        r = analyser_texte(self.FICHE)
+        self.assertEqual([(x["vehicule"].immatriculation, x["km"]) for x in r], [("5548 TBF", 123900)])
+        self.assertEqual(kms_de("Odometer: 125000 m"), [125])            # odomètre converti en kilomètres
+        self.assertEqual(kms_de("54 000 mi"), [86905])
+        self.assertEqual(kms_de("Odomètre 87 I48 km"), [87148])          # erreur de lecture corrigée
+
+    def test_page_analyse_enregistrement(self):
+        from deplacements.models import ReleveKilometrage
+
+        self._base()
+        self.assertContains(self.client.get("/gps-capture/"), "Choisir des images")
+        self.assertContains(self.client.get("/"), "Km depuis capture GPS")
+        d = self.client.post("/gps-capture/analyser/", data=json.dumps({"texte": self.LISTE}), content_type="application/json").json()
+        l = {x["immatriculation"]: x for x in d["lignes"]}
+        self.assertEqual((l["1234 TBA"]["parcourus"], l["1234 TBA"]["alerte"]), (148, ""))
+        r = self.client.post("/gps-capture/enregistrer/", {"vehicule": [self.v.pk, self.v2.pk], "garder_0": "on", "km_0": "87 148",
+                                                           "garder_1": "on", "km_1": "100"})
+        self.assertRedirects(r, "/gps-capture/", fetch_redirect_response=False)
+        self.v.refresh_from_db(); self.v2.refresh_from_db()
+        self.assertEqual((self.v.km_actuel, self.v2.km_actuel), (87148, 120000))   # 100 km < connu : refusé
+        self.assertEqual(ReleveKilometrage.objects.filter(source="gps").count(), 1)
+        d = self.client.post("/gps-capture/analyser/", data=json.dumps({"texte": "1234 TBA 99000 km"}), content_type="application/json").json()
+        self.assertIn("jour", d["lignes"][0]["alerte"])                          # saut énorme signalé
+        u = avec_question(User.objects.create_user("demandeur2", password="Parc-Auto-2026!"))
+        u.groups.add(Group.objects.get(name="Demandeur"))
+        self.client.force_login(u)
+        self.assertEqual(self.client.get("/gps-capture/").status_code, 403)

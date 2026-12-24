@@ -1,0 +1,93 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'liste' 'vehicules' %}">Véhicules</a><i data-lucide="chevron-right" style="width:14px"></i><span>Kilométrage depuis capture GPS</span></div>
+<div class="entete"><div><h1>Kilométrage depuis une capture GPS</h1>
+  <p>Importez une capture d'écran ou une photo du logiciel GPS : le logiciel lit l'image, retrouve les véhicules et leur odomètre, puis met à jour le kilométrage.</p></div></div>
+
+<div class="carte"><div class="carte-corps" style="display:grid;gap:16px">
+  <div class="encart info"><i data-lucide="info"></i><div>
+    <b>1.</b> Sur le logiciel GPS, faites une capture d'écran de la liste des traceurs ou de la fiche d'un véhicule (avec l'odomètre visible).<br>
+    <b>2.</b> Cliquez sur <b>Choisir des images</b>, ou collez la capture ici avec Ctrl+V. Plusieurs images à la fois, c'est possible.<br>
+    <b>3.</b> Vérifiez le tableau, corrigez si besoin, puis cliquez sur <b>Enregistrer les kilométrages</b>.<br>
+    <small>L'image est lue dans votre navigateur : elle n'est jamais envoyée ni gardée sur le serveur, elle s'efface toute seule. Seuls les kilométrages validés sont enregistrés.</small></div></div>
+
+  <label id="zone" style="display:grid;place-items:center;gap:8px;padding:28px;border:2px dashed var(--bord,#cbd5e1);border-radius:14px;cursor:pointer;text-align:center">
+    <i data-lucide="image-up" style="width:34px;height:34px"></i>
+    <b>Choisir des images</b><small>ou glissez-les ici, ou Ctrl+V pour coller une capture</small>
+    <input id="fichiers" type="file" accept="image/*" multiple capture="environment" style="display:none">
+  </label>
+  <div id="etat" class="encart" style="display:none"><i data-lucide="loader"></i><div id="etat-txt"></div></div>
+  <details id="texte-lu" style="display:none"><summary>Voir le texte lu dans l'image</summary><pre id="texte" style="white-space:pre-wrap;font-size:12px;max-height:260px;overflow:auto"></pre></details>
+</div></div>
+
+<form method="post" action="{% url 'gps_enregistrer' %}" class="carte anti-double" id="resultats" style="display:none;margin-top:16px">{% csrf_token %}
+  <div class="carte-tete"><h2><i data-lucide="gauge"></i>Kilométrages trouvés</h2></div>
+  <div class="carte-corps" style="overflow:auto">
+    <table class="tab"><thead><tr><th>Garder</th><th>Véhicule</th><th>Odomètre lu (km)</th><th>Km dans le logiciel</th><th>Km parcourus</th><th>Contrôle</th></tr></thead>
+      <tbody id="corps"></tbody></table>
+    <p><button type="button" class="btn" id="ajouter"><i data-lucide="plus"></i>Ajouter un véhicule non reconnu</button></p>
+    <p><button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer les kilométrages</button></p>
+  </div>
+</form>
+
+{% if recents %}<div class="carte" style="margin-top:16px"><div class="carte-tete"><h2><i data-lucide="history"></i>Derniers relevés depuis capture GPS</h2></div>
+  <div class="carte-corps" style="overflow:auto"><table class="tab"><thead><tr><th>Date</th><th>Véhicule</th><th>Kilométrage</th><th>Saisi par</th><th></th></tr></thead><tbody>
+  {% for r in recents %}<tr><td>{{ r.date|date:"d/m/Y H:i" }}</td><td>{{ r.vehicule.immatriculation }}</td><td>{{ r.kilometrage }} km</td><td>{{ r.saisi_par|default:"" }}</td><td>{% if r.incoherent %}<span class="badge badge-rouge">à vérifier</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div></div>{% endif %}
+
+<select id="modele-vehicules" style="display:none"><option value="">— Choisir —</option>{% for v in vehicules %}<option value="{{ v.pk }}" data-km="{{ v.km_actuel }}">{{ v.immatriculation }} · {{ v.marque }} {{ v.modele }}</option>{% endfor %}</select>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(function(){
+  var csrf = document.querySelector('#resultats [name=csrfmiddlewaretoken]').value;
+  var corps = document.getElementById('corps'), n = 0, deja = {};
+  function etat(txt, type){ var e=document.getElementById('etat'); e.style.display='flex'; e.className='encart '+(type||'info'); document.getElementById('etat-txt').innerHTML=txt; }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function ligne(l){
+    if (l.pk && deja[l.pk]) { var inp=deja[l.pk]; if (l.km && (!inp.value || +l.km > +inp.value)) inp.value=l.km; return; }
+    var i=n++, tr=document.createElement('tr');
+    var sel=document.getElementById('modele-vehicules').cloneNode(true); sel.removeAttribute('id'); sel.style.display=''; sel.name='vehicule'; sel.className='inp'; sel.style.minWidth='230px';
+    if (l.pk) sel.value=l.pk;
+    tr.innerHTML='<td><input type="checkbox" name="garder_'+i+'" checked></td><td class="c-v"></td>'+
+      '<td><input class="inp" name="km_'+i+'" inputmode="numeric" value="'+esc(l.km)+'" style="max-width:130px"></td>'+
+      '<td class="c-a">'+esc(l.km_actuel)+'</td><td class="c-p">'+(l.parcourus!=null?esc(l.parcourus):'')+'</td>'+
+      '<td class="c-c">'+(l.alerte?'<span class="badge badge-rouge">'+esc(l.alerte)+'</span><br><label><input type="checkbox" name="confirmer_'+i+'"> Je confirme</label>':'<span class="badge badge-vert">OK</span>')+
+      (l.ligne?'<br><small style="opacity:.7">« '+esc(l.ligne)+' »</small>':'')+'</td>';
+    tr.querySelector('.c-v').appendChild(sel);
+    var km=tr.querySelector('[name=km_'+i+']');
+    function maj(){ var o=sel.options[sel.selectedIndex], a=o?+o.dataset.km||0:0; tr.querySelector('.c-a').textContent=o&&o.value?a:''; tr.querySelector('.c-p').textContent=(km.value&&o&&o.value)?(+km.value.replace(/\D/g,'')-a):''; }
+    sel.addEventListener('change',maj); km.addEventListener('input',maj);
+    if (l.pk) deja[l.pk]=km;
+    corps.appendChild(tr); document.getElementById('resultats').style.display='';
+  }
+  document.getElementById('ajouter').addEventListener('click',function(){ ligne({}); });
+  async function lire(fichiers){
+    if (!fichiers.length) return;
+    if (!window.Tesseract){ etat("La lecture d'image n'a pas pu se charger : vérifiez votre connexion internet puis réessayez.", 'attention'); return; }
+    var tout='';
+    for (var k=0;k<fichiers.length;k++){
+      var url=URL.createObjectURL(fichiers[k]);
+      etat('Lecture de l\'image '+(k+1)+' sur '+fichiers.length+'… (la première fois peut prendre 20 à 30 secondes)');
+      try {
+        var r=await Tesseract.recognize(url,'fra+eng',{logger:function(m){ if(m.status==='recognizing text') etat('Lecture de l\'image '+(k+1)+' sur '+fichiers.length+' : '+Math.round(m.progress*100)+' %'); }});
+        tout+=r.data.text+'\n';
+      } catch(e){ etat('Image '+(k+1)+' illisible : essayez une capture plus nette.', 'attention'); }
+      URL.revokeObjectURL(url);   // l'image est effacée de la mémoire
+    }
+    document.getElementById('fichiers').value='';
+    document.getElementById('texte').textContent=tout; document.getElementById('texte-lu').style.display='';
+    var rep=await fetch('{% url "gps_analyser" %}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify({texte:tout})});
+    var d=await rep.json();
+    d.lignes.forEach(ligne);
+    if (d.lignes.length) etat(d.lignes.length+' véhicule(s) reconnu(s). Vérifiez le tableau puis cliquez sur « Enregistrer les kilométrages ». Les images ont été effacées.', 'info');
+    else { etat("Aucun véhicule reconnu sur l'image. Ajoutez la ligne à la main avec « Ajouter un véhicule non reconnu », ou prenez une capture où l'immatriculation est bien visible.", 'attention'); ligne({}); }
+  }
+  document.getElementById('fichiers').addEventListener('change',function(){ lire(Array.from(this.files)); });
+  var zone=document.getElementById('zone');
+  zone.addEventListener('dragover',function(e){ e.preventDefault(); });
+  zone.addEventListener('drop',function(e){ e.preventDefault(); lire(Array.from(e.dataTransfer.files).filter(function(f){return f.type.indexOf('image')===0;})); });
+  document.addEventListener('paste',function(e){ var f=Array.from((e.clipboardData||{}).files||[]).filter(function(f){return f.type.indexOf('image')===0;}); if(f.length){ e.preventDefault(); lire(f); } });
+})();
+</script>
+{% endblock %}

@@ -24,6 +24,8 @@ def interface(request):
                     continue
                 if url == "/caisse/" and not (user.has_perm("finances.view_paiement") or user.has_perm("finances.view_depense")):
                     continue
+                if url == "/gps-capture/" and not user.has_perm("parc.change_vehicule"):
+                    continue
                 if url == "/whatsapp/" and not user.has_perm("deplacements.add_demandedeplacement"):
                     continue
                 if url == "/dossier-parc/" and not user.has_perm("parc.view_vehicule"):

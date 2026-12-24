@@ -174,7 +174,8 @@ def module_pour_modele(model):
 MENU = [
     ("Vue générale", [("Tableau de bord", "layout-dashboard", "url:/"), ("Assistant intelligent", "sparkles", "url:/assistant/"),
                       ("Notifications", "bell", "url:/notifications/")]),
-    ("Gestion du parc", ["vehicules", "motos", "chauffeurs", "affectations", "evaluations", "indisponibilites"]),
+    ("Gestion du parc", ["vehicules", "motos", ("Km depuis capture GPS", "scan-text", "url:/gps-capture/"),
+                         "chauffeurs", "affectations", "evaluations", "indisponibilites"]),
     ("Déplacements", ["demandes", ("Créer depuis WhatsApp", "message-circle", "url:/whatsapp/"), "reservations", "en-cours", "deplacements"]),
     ("Carburant", ["cartes", ("État carburant du mois", "receipt", "url:/etat-carburant/"), "ravitaillements", "rechargements", "transactions"]),
     ("Maintenance", ["entretiens", "planning-entretien", "incidents", "visites", "assurances", "prestataires", "documents"]),
