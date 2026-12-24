@@ -144,6 +144,50 @@ def controler(v, km, quand=None):
     return ""
 
 
+def course_en_cours(v):
+    from deplacements.models import Deplacement
+
+    return (Deplacement.objects.filter(vehicule_id=v.pk, statut="en_cours").select_related("demande").order_by("-depart_reel").first()
+            if getattr(v, "_state", None) else None)
+
+
+def _ar(x):
+    return f"{x:,.0f}".replace(",", " ")
+
+
+def estimations(v, km):
+    """Ce que le kilométrage lu entraîne : course à clôturer (montant à facturer) et carburant consommé estimé."""
+    from decimal import Decimal
+
+    infos = {}
+    if km is None:
+        return infos
+    dep = course_en_cours(v)
+    if dep and km >= dep.km_depart:
+        distance = km - dep.km_depart
+        montant = Decimal(distance) * (dep.tarif_km_applique or 0) + (dep.frais_supplementaires or 0)
+        infos["course"] = {"pk": dep.pk, "numero": dep.demande.numero if dep.demande_id else f"DEP-{dep.pk}",
+                           "trajet": dep.demande.trajet if dep.demande_id else "", "distance": distance,
+                           "montant": float(montant), "texte": f"{distance} km × {_ar(dep.tarif_km_applique or 0)} Ar = {_ar(montant)} Ar"}
+    parcourus = km - v.km_actuel
+    if parcourus > 0:
+        conso = getattr(v, "conso_moyenne", None) or getattr(v, "conso_theorique", None)
+        litres = Decimal(parcourus) * Decimal(conso) / 100 if conso else None
+        cout = None
+        if getattr(v, "cout_km_carburant", None):
+            cout = Decimal(parcourus) * v.cout_km_carburant
+        elif litres is not None and getattr(v, "_state", None):
+            from carburant.models import Ravitaillement
+
+            prix = (Ravitaillement.objects.filter(vehicule_id=v.pk).exclude(statut="annule").order_by("-date")
+                    .values_list("prix_litre", flat=True).first())
+            cout = litres * prix if prix else None
+        if litres is not None:
+            infos["carburant"] = {"litres": float(round(litres, 1)), "ar": float(round(cout)) if cout is not None else None,
+                                  "texte": f"≈ {litres:.1f} L".replace(".", ",") + (f" ≈ {_ar(cout)} Ar" if cout is not None else "")}
+    return infos
+
+
 def _lignes(resultats):
     out = []
     for r in resultats:
@@ -151,7 +195,7 @@ def _lignes(resultats):
         alerte = controler(v, r["km"])
         out.append({"pk": v.pk, "immatriculation": v.immatriculation, "libelle": str(v), "km": r["km"],
                     "km_actuel": v.km_actuel, "parcourus": (r["km"] - v.km_actuel) if r["km"] is not None else None,
-                    "alerte": alerte, "ligne": r["ligne"]})
+                    "alerte": alerte, "ligne": r["ligne"], **estimations(v, r["km"])})
     return out
 
 
@@ -166,6 +210,25 @@ def page(request):
     vehicules = Vehicule.objects.exclude(statut="archive").order_by("immatriculation")
     recents = ReleveKilometrage.objects.filter(source="gps").select_related("vehicule", "saisi_par")[:15]
     return render(request, "interface/gps_capture.html", {"vehicules": vehicules, "recents": recents})
+
+
+def cloturer_course(request, dep, km, quand):
+    """Enregistre le retour de la course avec l'odomètre GPS : distance, montant et facture se calculent tout seuls."""
+    from django.core.exceptions import ValidationError
+
+    from .views import _facture_auto
+
+    dep.retour_reel, dep.km_retour = quand, km
+    try:
+        dep.full_clean()
+        dep.save()
+    except ValidationError as e:
+        messages.error(request, f"Course {dep.demande.numero if dep.demande_id else dep.pk} non clôturée : " + " ".join(e.messages))
+        return False
+    messages.success(request, f"Course {dep.demande.numero if dep.demande_id else dep.pk} clôturée avec l'odomètre GPS : "
+                              f"{dep.distance_reelle} km, {_ar(dep.cout)} Ar.")
+    _facture_auto(request, dep)
+    return True
 
 
 @login_required
@@ -200,12 +263,20 @@ def enregistrer(request):
             if alerte and km < v.km_actuel and not force:
                 refus.append(f"{v.immatriculation} : {alerte} Cochez « Je confirme » pour l'enregistrer quand même.")
                 continue
+            infos = estimations(v, km)
             ReleveKilometrage.objects.create(vehicule=v, date=maintenant, kilometrage=km, source="gps",
                                              reference="Capture GPS", incoherent=bool(alerte), saisi_par=request.user)
+            texte = f"{v.immatriculation} = {km} km"
+            if "carburant" in infos:
+                texte += f" (carburant consommé {infos['carburant']['texte']})"
+            dep = course_en_cours(v)
+            if dep and request.POST.get(f"cloturer_{i}") == "on" and request.user.has_perm("deplacements.change_deplacement"):
+                cloturer_course(request, dep, km, maintenant)  # met aussi à jour le kilométrage du véhicule
+                v.refresh_from_db()
             if km > v.km_actuel:
                 v.km_actuel = km
                 v.save(update_fields=["km_actuel", "modifie_le"])
-            faits.append(f"{v.immatriculation} = {km} km")
+            faits.append(texte)
     if faits:
         messages.success(request, f"{len(faits)} kilométrage(s) enregistré(s) : " + ", ".join(faits) + ". L'image n'a pas été gardée.")
     for r in refus:

@@ -975,5 +975,32 @@ class KilometrageCaptureGPS(Interface):
         self.client.force_login(u)
         self.assertEqual(self.client.get("/gps-capture/").status_code, 403)
 
+    def test_course_facture_et_carburant(self):
+        """Le km GPS clôture la course en cours : km parcourus, argent à gagner, facture ; carburant consommé estimé."""
+        from core.models import Societe
+        from finances.models import Facture
+        from parc.models import Chauffeur
+
+        imm = Societe.objects.create(nom="Institut Médical de Madagascar", sigle="IMM")
+        mmt = Societe.objects.create(nom="Madagascar Medical Technology", sigle="MMTX")
+        c = Chauffeur.objects.create(matricule="C8", nom="Rakoto", numero_permis="P8", societe=imm)
+        Vehicule.objects.filter(pk=self.v.pk).update(km_actuel=87000, conso_moyenne=10, cout_km_carburant=500)
+        self.v.refresh_from_db()
+        t = timezone.now() - timedelta(hours=5)
+        d = DemandeDeplacement.objects.create(demandeur=self.admin, depart_prevu=t, retour_prevu=t + timedelta(hours=8),
+                                              lieu_depart="Tana", destination="Antsirabe", motif="Mission", distance_estimee=170,
+                                              vehicule_demande=self.v, chauffeur=c, societe=imm, societe_facturee=mmt, statut="approuvee")
+        self.client.post(f"/demandes/{d.pk}/depart/", {"depart_reel": timezone.localtime(t).strftime("%Y-%m-%dT%H:%M"), "km_depart": "87000"})
+        rep = self.client.post("/gps-capture/analyser/", data=json.dumps({"texte": "Immatriculation 1234TBA\nOdomètre 87180 km"}),
+                               content_type="application/json").json()["lignes"][0]
+        self.assertEqual((rep["course"]["distance"], rep["course"]["montant"]), (180, 900000.0))   # 180 km × 5 000 Ar
+        self.assertEqual((rep["carburant"]["litres"], rep["carburant"]["ar"]), (18.0, 90000.0))   # 10 L/100 km ; 500 Ar/km
+        self.client.post("/gps-capture/enregistrer/", {"vehicule": [self.v.pk], "garder_0": "on", "km_0": "87180", "cloturer_0": "on"})
+        dep = Deplacement.objects.get(demande=d)
+        self.assertEqual((dep.statut, dep.km_retour, dep.cout), ("retour", 87180, Decimal("900000")))
+        self.assertEqual(Facture.objects.get(demande=d).total, Decimal("900000"))
+        self.v.refresh_from_db()
+        self.assertEqual(self.v.km_actuel, 87180)
+
 
 TEXTE_M_TEC = "€ @ 9% m-tectracking.mg/map.php * o> 9 :\nEt M Boite de réception (... G (15) Facebook © WhatsApp & Google Traduction [ff christophe RANDRI..  ÆB YouTube © Maps JW Stream &) Tryton IMM VERIFICATION... » (© Tous les favoris\n= 79 Qk xX & Fenny £diraroy Q [A\nId! à % \\ Were : A A > 7 f; h DD 2% iis AR. fi = < ar. PRET\n- ees LE a a nr ee | eS, »\nTreceurs RER eee F} A À 2 A. N oe C2 N°3 - AROVY SA Okmm & * + PA Google Satelli... V\nN à NL RTE TR a, by De\nA as | pee y 4. à à à 0 h UR. x à 3 En\n45 M3 PT OF RU = ME RAT L \\ 64 ” Pat om %, : bas \\. Le -\na wi, Wine’ 707 m2), Æ NA. PR 520770 - AROVY Okm/n a ep Va LS\nja : ee XO . à J PNG =. » SS oA 4\nQE à := 4 4 SI Ÿ AN So, Cr C4 ae , ESS 2857TBR - DUCATO AROVY 0 km/h = Nate. 0 x © (\n. ol Dey ee by Ae BN Bt ee > >< © ON Ss\nA 11 À ge AR si. en 4 LT TT, LE On oe Z x # 4 did, ‘\næ Traceur A * À si © 4 b A hs j No A om fa” rc oy Mer Woo: At 0% \\\nf Le è. +. > be + : \\ FO ASS + ‘ :\nww WwW a aaa meant ykm/n eS ! 400 w 2 ; sd 3 raw V iA * , # . # OP Vi or ae\nné : Le Ve LT ae 8 Ny ‘ Runde CAR dh mn? LS à be oe ir ET. J\n5548TBF - MITSUBISHI : L shy N ee Ah DEN , 7 VAT) 4\nO os aii, 2.14 14-59 des 0 km/h = = | Le À : ea A > Va : % £ ( # SO IMM iff y s 1 . Yat on\n2026-12 59-10 . eh, » à ] V4 igi. 3 Me ‘ Ÿ doc A i ÿ LÉ %\n5676TBM - SPRINTER - .. - is T fi oN lod vie C2) Mets \\ J 4 ACL, ll Na § an\nO pulp 207878! ae Okm/h @ & = ry 7 | KA OURS ES NAS SN Py - à > RD Pa\neast — L eS \\. d L'Y a AS VBA LS fae +: 4 © 2x ¥ AY C2. N*3 - AROVY SA (31 km/h) À\n567 M -\\ - A e Pas . « r € Ls % v ' à Sy oh at <Q » . V ot |\n0 aly 2573T8M VO -AME omm & } e Wale Qt PQ aN > RY Bree\n80TBM - SPRINTER - ... \" in 4 2 * AV; GON ge AE a d # Yarn\\, hi re es\nOC wap STEM on + À | AR a AZ ar) | (NETS\nee ae, aut, By Ss AON} OS M A + 4 à ms P< |\n568 M - ARO\\ = CIN À. . #7 /< ees. PE A? Le \\ ‘ x be Sy a as ee Je\nO kb lee A Papal 0 km/h ES s A. vt. Le 7 ~ 4 NY. BE & aus wr N\\ f Xe Ag “ow Ne oe A\na ig =: E: | 4 UE 4 ; CAN 19 4 y a? Z Lo. À ai a Leaflet\n54> A M EN cy N ’ Ae, ea Fs >) ae 5 a\nal pes Okmn # Palesn vi BA UN AAA OPS AS Imagerie ©2025 Airbus, Maxar Technologies | Conditions d'utilisation\nO we bras RAIN 0 km/h : Donnée Graphe Messages x\nFi : A 6431 TBE - AROVY okmh . i= Capacité réser... 37.5L HN VIN FG © Temps (positio 2026-12-14 14:59:11 X Asy\nm0 EN : RE | AR = B Carte SIM 032 03 995 82 |} Addresse Hôpital Joseph Ravoahangy-An... © Time (server) 2026-12-14 14:59:14\na ws 0 km/h A .\nét À Etat Ralenti du moteur 15 Min 13S & Altitude Om fh Vitesse 0 km/h\n6456TBN - KWID - ARO...\nOC mle re Srey 0 km/h H FA immatriculation 6456TBN & Angle 0° © Zone la plus pr.. IMM (0.00 km)\n0° À 8307TBC - AROVY Sie » & Modèle RENAULT KWID @ Marqueur le pl HOME 2 (6.92 km) @r CONTACT MOTEUR ALLUME\n= ee . 901 Odomètre 87148 km Q Position 18.918880 °, 47.518240° & Niveau carbur 14.93 Litres\nO ee 2-14 1459-05 7 km/h 1h 5\nBrees ieee wv eee »\n- R7ECTARA. TOVNTEZ BI\nE EO\n"

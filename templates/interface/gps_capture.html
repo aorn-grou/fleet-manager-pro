@@ -9,6 +9,7 @@
     <b>1.</b> Sur le logiciel GPS, faites une capture d'écran de la liste des traceurs ou de la fiche d'un véhicule (avec l'odomètre visible).<br>
     <b>2.</b> Cliquez sur <b>Choisir des images</b>, ou collez la capture ici avec Ctrl+V. Plusieurs images à la fois, c'est possible.<br>
     <b>3.</b> Vérifiez le tableau, corrigez si besoin, puis cliquez sur <b>Enregistrer les kilométrages</b>.<br>
+    <b>Automatique :</b> si le véhicule a une course en cours, elle se clôture avec ce kilométrage (km parcourus, montant à gagner, facture). Le carburant consommé est estimé avec la consommation du véhicule.<br>
     <small>L'image est lue dans votre navigateur : elle n'est jamais envoyée ni gardée sur le serveur, elle s'efface toute seule. Seuls les kilométrages validés sont enregistrés.</small></div></div>
 
   <label id="zone" style="display:grid;place-items:center;gap:8px;padding:28px;border:2px dashed var(--bord,#cbd5e1);border-radius:14px;cursor:pointer;text-align:center">
@@ -23,7 +24,7 @@
 <form method="post" action="{% url 'gps_enregistrer' %}" class="carte anti-double" id="resultats" style="display:none;margin-top:16px">{% csrf_token %}
   <div class="carte-tete"><h2><i data-lucide="gauge"></i>Kilométrages trouvés</h2></div>
   <div class="carte-corps" style="overflow:auto">
-    <table class="tab"><thead><tr><th>Garder</th><th>Véhicule</th><th>Odomètre lu (km)</th><th>Km dans le logiciel</th><th>Km parcourus</th><th>Contrôle</th></tr></thead>
+    <table class="tab"><thead><tr><th>Garder</th><th>Véhicule</th><th>Odomètre lu (km)</th><th>Km dans le logiciel</th><th>Km parcourus</th><th>Course et argent</th><th>Carburant consommé</th><th>Contrôle</th></tr></thead>
       <tbody id="corps"></tbody></table>
     <p><button type="button" class="btn" id="ajouter"><i data-lucide="plus"></i>Ajouter un véhicule non reconnu</button></p>
     <p><button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer les kilométrages</button></p>
@@ -52,6 +53,8 @@
     tr.innerHTML='<td><input type="checkbox" name="garder_'+i+'" checked></td><td class="c-v"></td>'+
       '<td><input class="inp" name="km_'+i+'" inputmode="numeric" value="'+esc(l.km)+'" style="max-width:130px"></td>'+
       '<td class="c-a">'+esc(l.km_actuel)+'</td><td class="c-p">'+(l.parcourus!=null?esc(l.parcourus):'')+'</td>'+
+      '<td>'+(l.course?'<label><input type="checkbox" name="cloturer_'+i+'" checked> Clôturer la course <b>'+esc(l.course.numero)+'</b></label><br><small>'+esc(l.course.trajet)+'</small><br><b>'+esc(l.course.texte)+'</b><br><small>la facture se fait toute seule</small>':'<small style="opacity:.7">Aucune course en cours</small>')+'</td>'+
+      '<td>'+(l.carburant?esc(l.carburant.texte)+'<br><small>selon la consommation du véhicule</small>':'<small style="opacity:.7">—</small>')+'</td>'+
       '<td class="c-c">'+(l.alerte?'<span class="badge badge-rouge">'+esc(l.alerte)+'</span><br><label><input type="checkbox" name="confirmer_'+i+'"> Je confirme</label>':'<span class="badge badge-vert">OK</span>')+
       (l.ligne?'<br><small style="opacity:.7">« '+esc(l.ligne)+' »</small>':'')+'</td>';
     tr.querySelector('.c-v').appendChild(sel);
