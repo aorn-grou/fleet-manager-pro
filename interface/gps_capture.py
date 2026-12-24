@@ -23,7 +23,7 @@ from parc.models import Vehicule
 
 # Un nombre suivi d'une unité : 87148 km, 87 148 km, 87.148,5 km, 125000 m, 54000 mi
 _NOMBRE = r"(\d{1,3}(?:[  .,’']\d{3})+|\d+)(?:[.,](\d{1,2}))?"
-RE_KM = re.compile(_NOMBRE + r"\s*(km|kms|kilom[eè]tres?|mi|miles?|m)\b", re.I)
+RE_KM = re.compile(_NOMBRE + r"\s*(km|kms|kilom[eè]tres?|mi|miles?|m)\b(?!\s*/\s*[hn])", re.I)  # pas les vitesses « km/h »
 RE_ODO = re.compile(r"(odom[eèé]tre|odometer|kilom[eé]trage|compteur|mileage)\s*[:=]?\s*" + _NOMBRE, re.I)
 SAUT_MAX_JOUR = 1200     # km par jour au-delà desquels on signale une incohérence
 CONFUSIONS = str.maketrans({"O": "0", "D": "0", "Q": "0", "I": "1", "L": "1", "|": "1", "S": "5", "B": "8", "Z": "2"})
@@ -69,12 +69,35 @@ def kms_de(ligne):
     return [k for k in res if k >= 10]
 
 
+RE_LABEL_IMM = re.compile(r"immatricul\w*\W{0,3}([0-9A-Z][0-9A-Z \-]{4,14})", re.I)
+RE_LABEL_ODO = re.compile(r"odom[eèé]tre|odometer|mileage", re.I)
+
+
+def _fiche(lignes, vehicules):
+    """Panneau « Donnée » d'un véhicule : « Immatriculation 6456TBN » … « Odomètre 87148 km »."""
+    vehicule = None
+    for l in lignes:
+        for m in RE_LABEL_IMM.finditer(_chiffres_ocr(l)):
+            n = _norm(m.group(1))
+            vehicule = next((v for v in vehicules if any(n.startswith(c) or c in n for c in _cles(v))), vehicule)
+    if not vehicule:
+        return None, None
+    for i, l in enumerate(lignes):
+        if RE_LABEL_ODO.search(l):
+            for j in range(i, min(i + 3, len(lignes))):
+                kms = kms_de(lignes[j]) if j == i else kms_de(lignes[j])[:1]
+                if kms:
+                    return vehicule, max(kms)
+    return vehicule, None
+
+
 def analyser_texte(texte, vehicules=None):
     """Retourne [{vehicule, km, ligne}] : une entrée par véhicule trouvé (le plus grand km proche de son immatriculation)."""
     vehicules = list(vehicules if vehicules is not None else Vehicule.objects.exclude(statut="archive"))
     lignes = [l.strip() for l in (texte or "").splitlines() if l.strip()]
     normees = [_norm(_chiffres_ocr(l)) for l in lignes]
     trouves = {}
+    v_fiche, km_fiche = _fiche(lignes, vehicules)
     for v in vehicules:
         cles = _cles(v)
         for i, n in enumerate(normees):
@@ -83,6 +106,8 @@ def analyser_texte(texte, vehicules=None):
                 for j in range(i, min(i + 4, len(lignes))):
                     if j > i and any(any(c in normees[j] for c in _cles(w)) for w in vehicules if w.pk != v.pk):
                         break  # on arrive sur un autre véhicule
+                    if j > i and v_fiche and RE_LABEL_ODO.search(lignes[j]):
+                        break  # l'odomètre du panneau appartient au véhicule de la fiche
                     kms = kms_de(lignes[j])
                     if kms:
                         km = max(kms)
@@ -91,6 +116,8 @@ def analyser_texte(texte, vehicules=None):
                         break
                 else:
                     trouves.setdefault(v.pk, {"vehicule": v, "km": None, "ligne": lignes[i][:120]})
+    if v_fiche and km_fiche:
+        trouves[v_fiche.pk] = {"vehicule": v_fiche, "km": km_fiche, "ligne": f"Immatriculation {v_fiche.immatriculation} · Odomètre {km_fiche} km"}
     # Capture d'un seul véhicule : immatriculation en haut, « Odomètre 87148 km » plus bas
     sans_km = [t for t in trouves.values() if t["km"] is None]
     if len(trouves) == 1 and sans_km:
@@ -98,7 +125,8 @@ def analyser_texte(texte, vehicules=None):
         odo = [k for l in lignes for k in (_valeur(m.group(2), m.group(3), "km") for m in RE_ODO.finditer(_chiffres_ocr(l)))]
         if odo or kms:
             sans_km[0]["km"] = max(odo or kms)
-    return list(trouves.values())
+    avec_km = [t for t in trouves.values() if t["km"] is not None]
+    return avec_km or list(trouves.values())[:1]  # les véhicules vus sans kilométrage ne sont pas listés
 
 
 def controler(v, km, quand=None):

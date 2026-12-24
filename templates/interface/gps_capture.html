@@ -62,6 +62,19 @@
     corps.appendChild(tr); document.getElementById('resultats').style.display='';
   }
   document.getElementById('ajouter').addEventListener('click',function(){ ligne({}); });
+  // Agrandit l'image (×2) et la passe en gris : la lecture des petits textes est bien plus fiable.
+  function preparer(url){
+    return new Promise(function(ok){
+      var img=new Image();
+      img.onload=function(){
+        var f=img.width<2500?2:1, c=document.createElement('canvas'); c.width=img.width*f; c.height=img.height*f;
+        var x=c.getContext('2d'); x.filter='grayscale(1) contrast(1.2)'; x.imageSmoothingQuality='high'; x.drawImage(img,0,0,c.width,c.height);
+        ok(c);
+      };
+      img.onerror=function(){ ok(url); };
+      img.src=url;
+    });
+  }
   async function lire(fichiers){
     if (!fichiers.length) return;
     if (!window.Tesseract){ etat("La lecture d'image n'a pas pu se charger : vérifiez votre connexion internet puis réessayez.", 'attention'); return; }
@@ -70,10 +83,12 @@
       var url=URL.createObjectURL(fichiers[k]);
       etat('Lecture de l\'image '+(k+1)+' sur '+fichiers.length+'… (la première fois peut prendre 20 à 30 secondes)');
       try {
-        var r=await Tesseract.recognize(url,'fra+eng',{logger:function(m){ if(m.status==='recognizing text') etat('Lecture de l\'image '+(k+1)+' sur '+fichiers.length+' : '+Math.round(m.progress*100)+' %'); }});
+        var source=await preparer(url);
+        var r=await Tesseract.recognize(source,'fra+eng',{logger:function(m){ if(m.status==='recognizing text') etat('Lecture de l\'image '+(k+1)+' sur '+fichiers.length+' : '+Math.round(m.progress*100)+' %'); }});
         tout+=r.data.text+'\n';
       } catch(e){ etat('Image '+(k+1)+' illisible : essayez une capture plus nette.', 'attention'); }
       URL.revokeObjectURL(url);   // l'image est effacée de la mémoire
+      if (source && source.width) { source.width=0; source.height=0; }
     }
     document.getElementById('fichiers').value='';
     document.getElementById('texte').textContent=tout; document.getElementById('texte-lu').style.display='';
