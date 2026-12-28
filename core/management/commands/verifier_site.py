@@ -18,7 +18,8 @@ class Command(BaseCommand):
         c = Client(HTTP_HOST=hote)
         c.force_login(admin)
         urls = ["/", "/assistant/", "/notifications/", "/caisse/", "/whatsapp/", "/plein/", "/gps-capture/", "/etat-carburant/",
-                "/dossier-parc/", "/import-export/", "/utilisateurs/", "/parametres/", "/recherche/?q=a"]
+                "/dossier-parc/", "/import-export/", "/utilisateurs/", "/parametres/", "/recherche/?q=a",
+                "/photos/", "/planning-chauffeurs/", "/planning-chauffeurs/absence/", "/planning-chauffeurs/excel/"]
         for m in MODULES:
             urls.append(f"/m/{m.cle}/")
             if not m.lecture_seule:
