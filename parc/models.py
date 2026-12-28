@@ -66,6 +66,8 @@ class Vehicule(Horodatage):
     modele = models.CharField("modèle", max_length=60)
     categorie = models.ForeignKey(CategorieVehicule, verbose_name="type de véhicule", on_delete=models.PROTECT)
     immatriculation = models.CharField(max_length=20, unique=True)
+    numero_vignette = models.CharField("numéro de vignette", max_length=40, blank=True,
+                                       help_text="Facultatif : numéro inscrit sur la vignette de l'automobile.")
     numero_chassis = models.CharField("numéro de châssis", max_length=40, unique=True, null=True, blank=True)
     numero_serie = models.CharField("numéro de série", max_length=40, blank=True)
     annee_circulation = models.PositiveSmallIntegerField("année de mise en circulation", null=True, blank=True)
@@ -300,7 +302,7 @@ class AffectationChauffeur(Horodatage):
 
 
 class DisponibiliteChauffeur(Horodatage):
-    TYPES = [("conge", "Congé"), ("absence", "Absence"), ("suspension", "Suspension"), ("formation", "Formation")]
+    TYPES = [("maladie", "Maladie"), ("conge", "Congé"), ("absence", "Absence"), ("suspension", "Suspension"), ("formation", "Formation")]
 
     chauffeur = models.ForeignKey(Chauffeur, on_delete=models.CASCADE, related_name="indisponibilites")
     type_indisponibilite = models.CharField("type", max_length=12, choices=TYPES)
@@ -316,3 +318,29 @@ class DisponibiliteChauffeur(Horodatage):
 
     def __str__(self):
         return f"{self.chauffeur} — {self.get_type_indisponibilite_display()}"
+
+
+class PlanningChauffeur(models.Model):
+    """Une journée d'un chauffeur : travail (avec son véhicule), repos, maladie, congé… et qui le remplace."""
+    STATUTS = [("travail", "Travail"), ("repos", "Repos"), ("maladie", "Malade"), ("conge", "Congé"),
+               ("absence", "Absent"), ("formation", "Formation"), ("suspension", "Suspendu")]
+    ABSENCES = ("maladie", "conge", "absence", "formation", "suspension")
+
+    date = models.DateField(db_index=True)
+    chauffeur = models.ForeignKey(Chauffeur, on_delete=models.CASCADE, related_name="planning")
+    statut = models.CharField(max_length=12, choices=STATUTS, default="travail")
+    vehicule = models.ForeignKey(Vehicule, verbose_name="véhicule conduit", null=True, blank=True,
+                                 on_delete=models.SET_NULL, related_name="planning")
+    remplace = models.ForeignKey(Chauffeur, verbose_name="remplace", null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="remplacements")
+    genere = models.BooleanField("créé par le générateur", default=True)
+    observations = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = "journée de planning"
+        verbose_name_plural = "planning des chauffeurs"
+        ordering = ["date", "chauffeur__nom"]
+        constraints = [models.UniqueConstraint(fields=["date", "chauffeur"], name="planning_un_par_jour")]
+
+    def __str__(self):
+        return f"{self.date:%d/%m/%Y} — {self.chauffeur} : {self.get_statut_display()}"

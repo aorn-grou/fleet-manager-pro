@@ -1,0 +1,51 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Planning des chauffeurs</h1>
+  <p>Tours de travail, repos, maladies et remplaçants : le logiciel les prépare tout seul. Cliquez sur une case pour la changer.</p></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    {% if perms.parc.change_chauffeur %}<a class="btn btn-primaire" href="{% url 'planning_absence' %}"><i data-lucide="thermometer"></i>Déclarer une maladie ou une absence</a>{% endif %}
+    <a class="btn btn-excel" href="{% url 'planning_excel' %}?debut={{ debut|date:'Y-m-d' }}&jours={{ nb }}"><i data-lucide="file-spreadsheet"></i>Excel</a>
+  </div></div>
+
+{% if manques %}<div class="encart attention" style="margin-bottom:14px"><i data-lucide="siren"></i><div><b>Aujourd'hui, sans chauffeur :</b> {% for v in manques %}{{ v.immatriculation }}{% if not forloop.last %}, {% endif %}{% endfor %}. Aucun remplaçant libre : changez une case à la main.</div></div>{% endif %}
+{% if absents_auj or remplacants_auj %}<div class="carte" style="margin-bottom:14px"><div class="carte-corps" style="display:grid;gap:6px">
+  <b>Aujourd'hui ({{ aujourd|date:"d/m/Y" }})</b>
+  {% for a in absents_auj %}<span><span class="badge badge-rouge">{{ a.get_statut_display }}</span> {{ a.chauffeur }}</span>{% endfor %}
+  {% for r in remplacants_auj %}<span><span class="badge badge-vert">Remplacement</span> {{ r.chauffeur }} conduit {{ r.vehicule.immatriculation }} à la place de {{ r.remplace }}</span>{% endfor %}
+</div></div>{% endif %}
+
+<div class="carte" style="margin-bottom:14px"><div class="carte-corps" style="display:flex;flex-wrap:wrap;gap:10px;align-items:end;justify-content:space-between">
+  <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+    <a class="btn" href="?debut={{ precedent|date:'Y-m-d' }}&jours={{ nb }}" title="Période précédente"><i data-lucide="chevron-left"></i></a>
+    <label>Début<br><input class="inp" type="date" name="debut" value="{{ debut|date:'Y-m-d' }}"></label>
+    <label>Durée<br><select class="inp" name="jours">
+      <option value="7" {% if nb == 7 %}selected{% endif %}>1 semaine</option><option value="14" {% if nb == 14 %}selected{% endif %}>2 semaines</option><option value="31" {% if nb == 31 %}selected{% endif %}>1 mois</option></select></label>
+    <button class="btn" type="submit">Afficher</button>
+    <a class="btn" href="?debut={{ suivant|date:'Y-m-d' }}&jours={{ nb }}" title="Période suivante"><i data-lucide="chevron-right"></i></a>
+  </form>
+  {% if perms.parc.change_chauffeur %}<form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end" {% if not vide %}onsubmit="return confirm('Refaire le planning de cette période ? Les cases changées à la main sont gardées.')"{% endif %}>{% csrf_token %}
+    <label>Repos<br><select class="inp" name="mode">{% for v, l in modes %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+    <label>Jours de repos / semaine<br><select class="inp" name="nb_repos"><option value="1">1</option><option value="2">2</option></select></label>
+    <button class="btn btn-primaire" type="submit"><i data-lucide="wand-2"></i>Générer le planning</button>
+  </form>{% endif %}
+</div></div>
+
+<div class="carte"><div class="table-zone"><table class="tab planning">
+  <thead><tr><th>Chauffeur</th>{% for j, nom in jours %}<th style="text-align:center{% if j == aujourd %};background:#DBEAFE{% endif %}">{{ nom }}<br>{{ j|date:"d/m" }}</th>{% endfor %}<th>Travail</th><th>Repos</th><th>Absent</th></tr></thead>
+  <tbody>{% for r in rangs %}<tr style="cursor:default">
+    <td><b>{{ r.chauffeur }}</b>{% if r.chauffeur.fonction %}<br><small>{{ r.chauffeur.fonction }}</small>{% endif %}</td>
+    {% for j, p in r.cellules %}<td style="text-align:center;min-width:92px">
+      {% if perms.parc.change_chauffeur %}<a href="{% url 'planning_case' r.chauffeur.pk j|date:'Y-m-d' %}" style="text-decoration:none;color:inherit;display:block">{% endif %}
+      {% if p %}<span class="badge {% if p.statut == 'travail' %}badge-vert{% elif p.statut == 'repos' %}badge-bleu{% elif p.statut == 'conge' or p.statut == 'formation' %}badge-orange{% else %}badge-rouge{% endif %}">{{ p.get_statut_display }}</span>
+        {% if p.vehicule %}<br><small>{{ p.vehicule.immatriculation }}</small>{% endif %}
+        {% if p.remplace %}<br><small style="color:#15803d">remplace {{ p.remplace.nom }}</small>{% endif %}
+        {% if not p.genere %}<br><small title="Changé à la main">✎</small>{% endif %}
+      {% else %}<small style="opacity:.5">—</small>{% endif %}
+      {% if perms.parc.change_chauffeur %}</a>{% endif %}
+    </td>{% endfor %}
+    <td style="text-align:center">{{ r.travail }}</td><td style="text-align:center">{{ r.repos }}</td><td style="text-align:center">{{ r.absent }}</td>
+  </tr>{% empty %}<tr><td colspan="40"><div class="vide-etat">Aucun chauffeur. Ajoutez d'abord les chauffeurs (menu Chauffeurs).</div></td></tr>{% endfor %}</tbody>
+</table></div>
+{% if vide and rangs %}<div class="vide-etat">Pas encore de planning pour cette période : cliquez sur « Générer le planning ».</div>{% endif %}
+</div>
+{% endblock %}

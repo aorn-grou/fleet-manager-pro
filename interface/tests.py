@@ -1003,4 +1003,183 @@ class KilometrageCaptureGPS(Interface):
         self.assertEqual(self.v.km_actuel, 87180)
 
 
+
+def _image(largeur=3000, hauteur=2000, fmt="PNG"):
+    from io import BytesIO
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    b = BytesIO()
+    Image.new("RGB", (largeur, hauteur), (180, 40, 40)).save(b, fmt)
+    return SimpleUploadedFile(f"photo.{fmt.lower()}", b.getvalue(), content_type=f"image/{fmt.lower()}")
+
+
+class VignettePhotosPlanning(Interface):
+    """Vignette facultative, photos d'entretien compressées / export / import / évacuation, planning des chauffeurs."""
+
+    def setUp(self):
+        super().setUp()
+        import shutil
+        import tempfile
+
+        from django.test import override_settings
+
+        self._media = tempfile.mkdtemp()
+        self._ov = override_settings(MEDIA_ROOT=self._media)
+        self._ov.enable()
+        self.addCleanup(self._ov.disable)
+        self.addCleanup(shutil.rmtree, self._media, True)
+
+    def test_vignette_facultative(self):
+        self.assertContains(self.client.get(f"/m/vehicules/{self.v.pk}/modifier/"), "de vignette")
+        Vehicule.objects.filter(pk=self.v.pk).update(numero_vignette="VG-2026-00123")
+        self.assertContains(self.client.get("/m/vehicules/?q=VG-2026-00123"), "1234 TBA")
+
+    def _entretien(self):
+        from maintenance.models import Entretien, TypeEntretien
+
+        t = TypeEntretien.objects.first() or TypeEntretien.objects.create(nom="Vidange")
+        return Entretien.objects.create(vehicule=self.v, type_entretien=t, nature="correctif", cout_pieces=0,
+                                        cout_main_oeuvre=0, autres_frais=0)
+
+    def test_photos_compressees_export_import_evacuation(self):
+        import io
+        import zipfile
+
+        from core.models import Notification, Parametre
+        from maintenance.models import PhotoEntretien
+
+        e = self._entretien()
+        self.assertContains(self.client.get(f"/m/entretiens/{e.pk}/"), "Ajouter les photos")
+        grosse = _image()
+        taille_avant = grosse.size
+        r = self.client.post(f"/entretiens/{e.pk}/photos/", {"photos": [grosse, _image(800, 600, "JPEG")], "legende": "pare-choc"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(e.photos.count(), 2)
+        ph = e.photos.first()
+        from PIL import Image
+        with Image.open(ph.image.path) as im:
+            self.assertLessEqual(max(im.size), 1600)                      # réduite
+            self.assertEqual(im.format, "JPEG")
+        self.assertLess(ph.taille, taille_avant)
+        self.assertEqual(self.client.get(ph.image.url).status_code, 200)        # visible une fois connecté
+        self.assertEqual(self.client.get("/documents/../config/settings.py").status_code, 404)
+        from django.test import Client
+        self.assertEqual(Client().get(ph.image.url).status_code, 302)          # pas sans connexion
+        # un fichier qui n'est pas une image est refusé
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.client.post(f"/entretiens/{e.pk}/photos/", {"photos": [SimpleUploadedFile("x.pdf", b"%PDF-1.4 rien")]})
+        self.assertEqual(e.photos.count(), 2)
+        # alarme quand la place se remplit (limite très basse) : cloche + tableau de bord + bandeau des notifications
+        Parametre.objects.update_or_create(cle="photos_limite_mo", defaults={"valeur": 0.01})
+        self.client.post(f"/entretiens/{e.pk}/photos/", {"photos": [_image(500, 500, "JPEG")]})
+        self.assertTrue(Notification.objects.filter(destinataire=self.admin, lien="/photos/").exists())
+        self.assertContains(self.client.get("/"), "Photos :")
+        self.assertContains(self.client.get("/notifications/"), "Évacuer les photos")
+        self.assertContains(self.client.get("/photos/"), "Libérer la place")
+        # export ZIP
+        r = self.client.post("/photos/exporter/", {"seulement": "nouvelles", "tickets": "on"})
+        contenu = b"".join(r.streaming_content)
+        z = zipfile.ZipFile(io.BytesIO(contenu))
+        noms = z.namelist()
+        self.assertIn("liste.csv", noms)
+        self.assertEqual(len([n for n in noms if n.startswith("Entretiens/1234-TBA/")]), 3)
+        self.assertEqual(PhotoEntretien.objects.filter(exportee_le=None).count(), 0)
+        # évacuation : refusée sans la case, puis faite
+        self.client.post("/photos/liberer/", {})
+        self.assertEqual(PhotoEntretien.objects.count(), 3)
+        self.client.post("/photos/liberer/", {"confirme": "on"})
+        self.assertEqual(PhotoEntretien.objects.count(), 0)
+        # import : les photos reviennent sur leur entretien, sans doublon
+        from django.core.files.uploadedfile import SimpleUploadedFile as F
+        self.client.post("/photos/importer/", {"zip": F("p.zip", contenu, content_type="application/zip")})
+        self.assertEqual(e.photos.count(), 3)
+        self.client.post("/photos/importer/", {"zip": F("p.zip", contenu, content_type="application/zip")})
+        self.assertEqual(e.photos.count(), 3)
+        self.client.post("/photos/importer/", {"zip": F("p.zip", b"pas un zip")})
+        # suppression d'une photo : fichier effacé du disque
+        import os
+        ph = e.photos.first(); chemin = ph.image.path
+        self.client.post(f"/photos/{ph.pk}/supprimer/")
+        self.assertFalse(os.path.exists(chemin))
+
+    def test_photo_ticket_compressee(self):
+        from carburant.models import Ravitaillement
+
+        rav = Ravitaillement(vehicule=self.v, date=timezone.now(), quantite_litres=30, prix_litre=5000, kilometrage=1000,
+                             type_carburant=self.v.type_carburant)
+        rav.justificatif = _image(4000, 3000)
+        rav.save()
+        from PIL import Image
+        with Image.open(rav.justificatif.path) as im:
+            self.assertLessEqual(max(im.size), 1600)
+
+    def _equipe(self):
+        from core.models import Societe
+        from parc.models import Chauffeur
+
+        s = Societe.objects.create(nom="AROVY Healthcare", sigle="AROVY")
+        a = Chauffeur.objects.create(matricule="A1", nom="Andry", numero_permis="PA", societe=s)
+        b = Chauffeur.objects.create(matricule="B1", nom="Bako", numero_permis="PB", societe=s)
+        r = Chauffeur.objects.create(matricule="R1", nom="Rivo", numero_permis="PR", societe=s)   # sans véhicule : remplaçant
+        gas = TypeCarburant.objects.get(nom="Gasoil")
+        v2 = Vehicule.objects.create(code="V7", marque="Ford", modele="Ranger", categorie=self.cat, immatriculation="5548 TBF",
+                                     type_carburant=gas, capacite_reservoir=70, chauffeur_principal=b)
+        Vehicule.objects.filter(pk=self.v.pk).update(chauffeur_principal=a)
+        self.v.refresh_from_db()
+        return a, b, r, v2
+
+    def test_planning_genere_repos_maladie_remplacant(self):
+        from datetime import date, timedelta as td
+
+        from parc.models import PlanningChauffeur
+
+        a, b, r, v2 = self._equipe()
+        lundi = date(2027, 1, 4)
+        self.assertContains(self.client.get(f"/planning-chauffeurs/?debut={lundi}&jours=7"), "Générer le planning")
+        self.client.post(f"/planning-chauffeurs/?debut={lundi}&jours=7", {"mode": "rotation", "nb_repos": "1"})
+        self.assertEqual(PlanningChauffeur.objects.filter(date__range=(lundi, lundi + td(days=6))).count(), 21)
+        for c in (a, b, r):   # 1 jour de repos chacun, jamais le même jour pour tous
+            self.assertEqual(PlanningChauffeur.objects.filter(chauffeur=c, statut="repos").count(), 1)
+        self.assertEqual(len(set(PlanningChauffeur.objects.filter(statut="repos").values_list("date", flat=True))), 3)
+        # le jour de repos d'Andry, Rivo (libre) conduit son véhicule
+        repos_a = PlanningChauffeur.objects.get(chauffeur=a, statut="repos").date
+        rp = PlanningChauffeur.objects.get(chauffeur=r, date=repos_a)
+        self.assertEqual((rp.vehicule, rp.remplace), (self.v, a))
+        # Bako tombe malade mercredi et jeudi : remplaçant trouvé tout seul, notification
+        mer = lundi + td(days=2)
+        self.client.post("/planning-chauffeurs/absence/", {"chauffeur": b.pk, "type_absence": "maladie", "du": mer, "au": mer + td(days=1)})
+        for j in (mer, mer + td(days=1)):
+            self.assertEqual(PlanningChauffeur.objects.get(chauffeur=b, date=j).statut, "maladie")
+            libre = PlanningChauffeur.objects.get(chauffeur=r, date=j)
+            if libre.statut == "travail" and libre.remplace_id != a.pk:
+                self.assertEqual((libre.vehicule, libre.remplace), (v2, b))
+        # regénérer garde la maladie (indisponibilité enregistrée) et les cases changées à la main
+        self.client.get(f"/planning-chauffeurs/case/{a.pk}/{lundi}/")
+        self.client.post(f"/planning-chauffeurs/case/{a.pk}/{lundi}/", {"statut": "conge", "observations": "mariage"})
+        self.client.post(f"/planning-chauffeurs/?debut={lundi}&jours=7", {"mode": "dimanche", "nb_repos": "1"})
+        self.assertEqual(PlanningChauffeur.objects.get(chauffeur=a, date=lundi).statut, "conge")
+        self.assertEqual(PlanningChauffeur.objects.get(chauffeur=b, date=mer).statut, "maladie")
+        self.assertTrue(PlanningChauffeur.objects.filter(statut="repos", date=lundi + td(days=6)).count() >= 2)
+        # export Excel
+        r2 = self.client.get(f"/planning-chauffeurs/excel/?debut={lundi}&jours=7")
+        self.assertEqual(r2.status_code, 200)
+        self.assertIn("spreadsheet", r2["Content-Type"])
+        # dates invalides refusées proprement
+        r3 = self.client.post("/planning-chauffeurs/absence/", {"chauffeur": b.pk, "type_absence": "maladie", "du": mer, "au": lundi})
+        self.assertContains(r3, "après la date de début")
+
+    def test_planning_sans_remplacant_alerte(self):
+        from parc.models import PlanningChauffeur
+
+        a, b, r, v2 = self._equipe()
+        auj = timezone.localdate()
+        self.client.post(f"/planning-chauffeurs/?debut={auj}&jours=1", {"mode": "dimanche"})
+        for c in (a, r):
+            PlanningChauffeur.objects.filter(chauffeur=c, date=auj).update(statut="maladie", vehicule=None, remplace=None, genere=False)
+        self.assertContains(self.client.get("/"), "sans chauffeur aujourd")
+        self.assertContains(self.client.get(f"/planning-chauffeurs/?debut={auj}&jours=7"), "sans chauffeur")
+
+
 TEXTE_M_TEC = "€ @ 9% m-tectracking.mg/map.php * o> 9 :\nEt M Boite de réception (... G (15) Facebook © WhatsApp & Google Traduction [ff christophe RANDRI..  ÆB YouTube © Maps JW Stream &) Tryton IMM VERIFICATION... » (© Tous les favoris\n= 79 Qk xX & Fenny £diraroy Q [A\nId! à % \\ Were : A A > 7 f; h DD 2% iis AR. fi = < ar. PRET\n- ees LE a a nr ee | eS, »\nTreceurs RER eee F} A À 2 A. N oe C2 N°3 - AROVY SA Okmm & * + PA Google Satelli... V\nN à NL RTE TR a, by De\nA as | pee y 4. à à à 0 h UR. x à 3 En\n45 M3 PT OF RU = ME RAT L \\ 64 ” Pat om %, : bas \\. Le -\na wi, Wine’ 707 m2), Æ NA. PR 520770 - AROVY Okm/n a ep Va LS\nja : ee XO . à J PNG =. » SS oA 4\nQE à := 4 4 SI Ÿ AN So, Cr C4 ae , ESS 2857TBR - DUCATO AROVY 0 km/h = Nate. 0 x © (\n. ol Dey ee by Ae BN Bt ee > >< © ON Ss\nA 11 À ge AR si. en 4 LT TT, LE On oe Z x # 4 did, ‘\næ Traceur A * À si © 4 b A hs j No A om fa” rc oy Mer Woo: At 0% \\\nf Le è. +. > be + : \\ FO ASS + ‘ :\nww WwW a aaa meant ykm/n eS ! 400 w 2 ; sd 3 raw V iA * , # . # OP Vi or ae\nné : Le Ve LT ae 8 Ny ‘ Runde CAR dh mn? LS à be oe ir ET. J\n5548TBF - MITSUBISHI : L shy N ee Ah DEN , 7 VAT) 4\nO os aii, 2.14 14-59 des 0 km/h = = | Le À : ea A > Va : % £ ( # SO IMM iff y s 1 . Yat on\n2026-12 59-10 . eh, » à ] V4 igi. 3 Me ‘ Ÿ doc A i ÿ LÉ %\n5676TBM - SPRINTER - .. - is T fi oN lod vie C2) Mets \\ J 4 ACL, ll Na § an\nO pulp 207878! ae Okm/h @ & = ry 7 | KA OURS ES NAS SN Py - à > RD Pa\neast — L eS \\. d L'Y a AS VBA LS fae +: 4 © 2x ¥ AY C2. N*3 - AROVY SA (31 km/h) À\n567 M -\\ - A e Pas . « r € Ls % v ' à Sy oh at <Q » . V ot |\n0 aly 2573T8M VO -AME omm & } e Wale Qt PQ aN > RY Bree\n80TBM - SPRINTER - ... \" in 4 2 * AV; GON ge AE a d # Yarn\\, hi re es\nOC wap STEM on + À | AR a AZ ar) | (NETS\nee ae, aut, By Ss AON} OS M A + 4 à ms P< |\n568 M - ARO\\ = CIN À. . #7 /< ees. PE A? Le \\ ‘ x be Sy a as ee Je\nO kb lee A Papal 0 km/h ES s A. vt. Le 7 ~ 4 NY. BE & aus wr N\\ f Xe Ag “ow Ne oe A\na ig =: E: | 4 UE 4 ; CAN 19 4 y a? Z Lo. À ai a Leaflet\n54> A M EN cy N ’ Ae, ea Fs >) ae 5 a\nal pes Okmn # Palesn vi BA UN AAA OPS AS Imagerie ©2025 Airbus, Maxar Technologies | Conditions d'utilisation\nO we bras RAIN 0 km/h : Donnée Graphe Messages x\nFi : A 6431 TBE - AROVY okmh . i= Capacité réser... 37.5L HN VIN FG © Temps (positio 2026-12-14 14:59:11 X Asy\nm0 EN : RE | AR = B Carte SIM 032 03 995 82 |} Addresse Hôpital Joseph Ravoahangy-An... © Time (server) 2026-12-14 14:59:14\na ws 0 km/h A .\nét À Etat Ralenti du moteur 15 Min 13S & Altitude Om fh Vitesse 0 km/h\n6456TBN - KWID - ARO...\nOC mle re Srey 0 km/h H FA immatriculation 6456TBN & Angle 0° © Zone la plus pr.. IMM (0.00 km)\n0° À 8307TBC - AROVY Sie » & Modèle RENAULT KWID @ Marqueur le pl HOME 2 (6.92 km) @r CONTACT MOTEUR ALLUME\n= ee . 901 Odomètre 87148 km Q Position 18.918880 °, 47.518240° & Niveau carbur 14.93 Litres\nO ee 2-14 1459-05 7 km/h 1h 5\nBrees ieee wv eee »\n- R7ECTARA. TOVNTEZ BI\nE EO\n"

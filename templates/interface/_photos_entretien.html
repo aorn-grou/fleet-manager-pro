@@ -1,0 +1,21 @@
+<div class="carte" id="photos"><div class="carte-tete"><h2><i data-lucide="camera"></i>Photos de l'entretien / réparation</h2>
+  <span class="badge">{{ obj.photos.count }} photo{{ obj.photos.count|pluralize }}</span></div>
+  <div class="carte-corps" style="display:grid;gap:14px">
+  {% if perms.maintenance.change_entretien %}
+  <form method="post" action="/entretiens/{{ obj.pk }}/photos/" enctype="multipart/form-data" class="anti-double" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">{% csrf_token %}
+    <input class="inp" type="file" name="photos" accept="image/*" multiple required style="max-width:340px">
+    <input class="inp" type="text" name="legende" placeholder="Légende (facultatif) : ex. pneu avant gauche" style="max-width:300px">
+    <button class="btn btn-primaire" type="submit"><i data-lucide="upload"></i>Ajouter les photos</button>
+    <small style="width:100%;opacity:.75">Les photos sont compressées automatiquement pour ne pas alourdir le logiciel. Plusieurs photos à la fois, c'est possible.</small>
+  </form>{% endif %}
+  {% if obj.photos.exists %}
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">
+    {% for ph in obj.photos.all %}<figure style="margin:0;border:1px solid var(--bord,#e2e8f0);border-radius:10px;overflow:hidden">
+      <a href="{{ ph.image.url }}" target="_blank" rel="noopener"><img src="{{ ph.image.url }}" alt="{{ ph.legende|default:'Photo' }}" loading="lazy" style="width:100%;height:120px;object-fit:cover;display:block"></a>
+      <figcaption style="padding:6px 8px;font-size:12px;display:flex;justify-content:space-between;gap:6px;align-items:center">
+        <span>{% if ph.legende %}{{ ph.legende }}{% else %}{{ ph.ajoutee_le|date:"d/m/Y" }}{% endif %} · {{ ph.taille|filesizeformat }}</span>
+        {% if perms.maintenance.change_entretien %}<form method="post" action="/photos/{{ ph.pk }}/supprimer/" onsubmit="return confirm('Supprimer cette photo ?')">{% csrf_token %}<button class="icone-btn" title="Supprimer" type="submit"><i data-lucide="trash-2"></i></button></form>{% endif %}
+      </figcaption></figure>{% endfor %}
+  </div>
+  {% else %}<div class="vide-etat">Aucune photo pour l'instant.</div>{% endif %}
+  </div></div>

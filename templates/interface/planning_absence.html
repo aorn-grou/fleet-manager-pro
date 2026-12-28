@@ -1,0 +1,10 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'planning' %}">Planning des chauffeurs</a><i data-lucide="chevron-right" style="width:14px"></i><span>Maladie ou absence</span></div>
+<div class="entete"><div><h1>Déclarer une maladie ou une absence</h1><p>Le chauffeur est retiré du planning sur ces jours et un remplaçant libre est choisi tout seul pour son véhicule.</p></div></div>
+<form method="post" class="carte anti-double" style="max-width:620px">{% csrf_token %}<div class="carte-corps" style="display:grid;gap:12px">
+  {% if form.non_field_errors %}<div class="encart attention"><i data-lucide="alert-triangle"></i><div>{{ form.non_field_errors|join:" " }}</div></div>{% endif %}
+  {% for f in form %}<label><b>{{ f.label }}</b><br>{{ f }}{% if f.errors %}<div class="erreur">{{ f.errors|join:" " }}</div>{% endif %}</label>{% endfor %}
+  <div style="display:flex;gap:8px"><button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer et trouver un remplaçant</button><a class="btn" href="{% url 'planning' %}">Annuler</a></div>
+</div></form>
+{% endblock %}

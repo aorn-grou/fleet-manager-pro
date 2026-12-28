@@ -510,7 +510,12 @@ def notifications(request):
         messages.success(request, "Toutes les notifications sont marquées comme lues.")
         return redirect("notifications")
     notes = request.user.notifications.all()[:100]
-    return render(request, "interface/notifications.html", {"notes": notes, "titre": "Notifications"})
+    photos_o = None
+    if request.user.has_perm("maintenance.change_entretien"):
+        from core.photos import occupation
+
+        photos_o = occupation()
+    return render(request, "interface/notifications.html", {"notes": notes, "titre": "Notifications", "photos_o": photos_o})
 
 
 @login_required

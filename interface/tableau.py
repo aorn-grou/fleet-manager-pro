@@ -144,6 +144,18 @@ def donnees(user):
     if n_sans_ticket:
         alertes.append(("info", "camera-off", f"{n_sans_ticket} plein{'s' if n_sans_ticket > 1 else ''} sans photo du ticket",
                         "Ce mois-ci : ajoutez la photo pour garder une preuve", "/m/ravitaillements/"))
+    from core.photos import occupation
+    from .planning import manques_du_jour
+
+    o = occupation()
+    if o["alerte"]:
+        alertes.append(("urgent", "siren", f"Photos : {o['pct']} % de la place utilisée",
+                        f"{o['total_mo']} Mo sur {o['limite_mo']} Mo : exportez puis libérez la place", "/photos/"))
+    manques = manques_du_jour(timezone.localdate())
+    if manques:
+        alertes.append(("urgent", "user-x", f"{len(manques)} véhicule(s) sans chauffeur aujourd'hui",
+                        "Titulaire malade ou absent, pas de remplaçant : " + ", ".join(v.immatriculation for v in manques[:4]),
+                        "/planning-chauffeurs/"))
     n_inc = Incident.objects.exclude(statut__in=["resolu", "cloture"]).count()
     if n_inc:
         alertes.append(("info", "triangle-alert", f"{n_inc} incident{'s' if n_inc > 1 else ''} non résolu{'s' if n_inc > 1 else ''}", "Suivi à assurer", "/m/incidents/"))

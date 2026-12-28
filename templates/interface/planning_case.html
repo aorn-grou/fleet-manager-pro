@@ -1,0 +1,11 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="fil"><a href="{% url 'planning' %}">Planning des chauffeurs</a><i data-lucide="chevron-right" style="width:14px"></i><span>{{ c }} · {{ j|date:"l d/m/Y" }}</span></div>
+<div class="entete"><div><h1>{{ c }} — {{ j|date:"d/m/Y" }}</h1><p>Changez la journée. Si le chauffeur ne travaille pas, le logiciel cherche tout seul un remplaçant pour son véhicule.</p></div></div>
+<form method="post" class="carte anti-double" style="max-width:620px">{% csrf_token %}<div class="carte-corps" style="display:grid;gap:12px">
+  {{ form.non_field_errors }}
+  {% for f in form %}<label><b>{{ f.label }}</b><br>{{ f }}{% if f.errors %}<div class="erreur">{{ f.errors|join:" " }}</div>{% endif %}</label>{% endfor %}
+  <small>Véhicule et « remplace » ne servent que si le statut est « Travail ».</small>
+  <div style="display:flex;gap:8px"><button class="btn btn-primaire" type="submit"><i data-lucide="save"></i>Enregistrer</button><a class="btn" href="{% url 'planning' %}">Annuler</a></div>
+</div></form>
+{% endblock %}

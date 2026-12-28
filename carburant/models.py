@@ -156,6 +156,7 @@ class Ravitaillement(Horodatage):
     mode_paiement = models.ForeignKey("finances.ModePaiement", null=True, blank=True, on_delete=models.PROTECT,
                                       help_text="Vide si payé avec la carte carburant.")
     numero_ticket = models.CharField("numéro du ticket", max_length=60, blank=True)
+    ticket_exporte_le = models.DateTimeField("photo du ticket exportée le", null=True, blank=True, editable=False)
     nom_personne = models.CharField("nom de la personne qui a fait le plein", max_length=120, blank=True,
                                     help_text="Rempli tout seul avec le chauffeur ; à changer si c'est quelqu'un d'autre.")
     justificatif = models.ImageField("photo du ticket de carburant", upload_to="carburant/tickets/%Y/%m/", blank=True)
@@ -230,6 +231,13 @@ class Ravitaillement(Horodatage):
             self.numero = SequenceDocument.prochain("ravitaillement")
         self.completer()
         self.calculer()
+        if self.justificatif and not getattr(self.justificatif, "_committed", True):
+            from core.photos import compresser
+
+            try:
+                self.justificatif = compresser(self.justificatif.file, self.justificatif.name)
+            except ValueError:
+                pass  # le formulaire a déjà vérifié que c'est une image
         super().save(*args, **kwargs)
 
 

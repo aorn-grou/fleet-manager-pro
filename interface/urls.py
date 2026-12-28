@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import caisse, course, etat_carburant, excel, fiche_export, pdf, rapports, views, whatsapp, plein, gps_capture
+from . import caisse, course, etat_carburant, excel, fiche_export, pdf, rapports, views, whatsapp, plein, gps_capture, photos, planning
 
 urlpatterns = [
     path("", views.tableau_de_bord, name="tableau_de_bord"),
@@ -23,6 +23,16 @@ urlpatterns = [
     path("whatsapp/", whatsapp.creer_demande, name="whatsapp"),
     path("plein/", plein.nouveau_plein, name="nouveau_plein"),
     path("gps-capture/", gps_capture.page, name="gps_capture"),
+    path("entretiens/<int:pk>/photos/", photos.ajouter, name="photos_ajouter"),
+    path("photos/<int:pk>/supprimer/", photos.supprimer, name="photos_supprimer"),
+    path("photos/", photos.page, name="photos"),
+    path("planning-chauffeurs/", planning.page, name="planning"),
+    path("planning-chauffeurs/absence/", planning.absence, name="planning_absence"),
+    path("planning-chauffeurs/excel/", planning.excel, name="planning_excel"),
+    path("planning-chauffeurs/case/<int:chauffeur>/<str:jour>/", planning.case, name="planning_case"),
+    path("photos/exporter/", photos.exporter, name="photos_exporter"),
+    path("photos/liberer/", photos.liberer, name="photos_liberer"),
+    path("photos/importer/", photos.importer, name="photos_importer"),
     path("gps-capture/analyser/", gps_capture.analyser, name="gps_analyser"),
     path("gps-capture/enregistrer/", gps_capture.enregistrer, name="gps_enregistrer"),
     path("recherche/", views.recherche, name="recherche"),

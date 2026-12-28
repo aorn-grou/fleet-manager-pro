@@ -215,3 +215,32 @@ class Incident(Horodatage):
         if not self.numero:
             self.numero = SequenceDocument.prochain("incident")
         super().save(*args, **kwargs)
+
+
+def _chemin_photo(instance, nom):
+    return f"entretiens/{instance.entretien_id}/{nom}"
+
+
+class PhotoEntretien(models.Model):
+    """Photo d'un entretien ou d'une réparation, compressée à l'enregistrement."""
+    entretien = models.ForeignKey(Entretien, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField(upload_to=_chemin_photo)
+    legende = models.CharField("légende", max_length=150, blank=True)
+    taille = models.PositiveIntegerField("taille (octets)", default=0)
+    ajoutee_le = models.DateTimeField(auto_now_add=True)
+    ajoutee_par = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    exportee_le = models.DateTimeField("exportée le", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "photo d'entretien"
+        verbose_name_plural = "photos d'entretien"
+        ordering = ["ajoutee_le"]
+
+    def __str__(self):
+        return f"Photo {self.pk} — {self.entretien}"
+
+    def delete(self, *args, **kwargs):
+        stockage, nom = self.image.storage, self.image.name
+        super().delete(*args, **kwargs)
+        if nom:
+            stockage.delete(nom)

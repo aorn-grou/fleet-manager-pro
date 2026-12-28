@@ -52,6 +52,7 @@
       {% for p in obj.paiements.all %}<tr onclick="location.href='/m/paiements/{{ p.pk }}/'"{% if p.statut == "annule" %} style="opacity:.5;text-decoration:line-through"{% endif %}><td>{{ p.date|date:"d/m/Y" }}</td><td>{{ p.get_nature_display }}</td><td>{{ p.mode }}</td><td>{{ p.reference_externe|default:p.reference }}</td><td>{{ p.payeur|default:"—" }}</td><td style="text-align:right">{{ p.montant|floatformat:0 }} Ar</td></tr>{% endfor %}
       </tbody></table></div></div>
     {% endif %}
+    {% if module.cle == "entretiens" %}{% include "interface/_photos_entretien.html" %}{% endif %}
     {% for bloc in lignes %}
     <div class="carte"><div class="carte-tete"><h2><i data-lucide="list"></i>{{ bloc.titre }}</h2></div>
       {% if bloc.rangs %}<div class="table-zone"><table class="tab"><thead><tr>{% for e in bloc.entetes %}<th>{{ e }}</th>{% endfor %}</tr></thead>

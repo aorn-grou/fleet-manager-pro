@@ -1,0 +1,43 @@
+{% extends "interface/base.html" %}
+{% block contenu %}
+<div class="entete"><div><h1>Photos : exporter et libérer la place</h1>
+  <p>Les photos des entretiens, des réparations et des tickets de carburant sont compressées. Quand elles prennent trop de place, exportez-les sur un disque dur, une clé USB ou un téléphone, puis libérez la place.</p></div></div>
+
+<div class="carte"><div class="carte-corps" style="display:grid;gap:12px">
+  <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"><b>Place utilisée par les photos</b><span><b>{{ o.total_mo }} Mo</b> sur {{ o.limite_mo }} Mo ({{ o.pct }} %)</span></div>
+  <div style="height:14px;border-radius:8px;background:var(--fond2,#e2e8f0);overflow:hidden"><div style="height:100%;width:{% if o.pct > 100 %}100{% else %}{{ o.pct }}{% endif %}%;background:{% if o.pct >= 100 %}#dc2626{% elif o.alerte %}#f59e0b{% else %}#16a34a{% endif %}"></div></div>
+  <small>Entretiens et réparations : {{ nb_photos }} photo{{ nb_photos|pluralize }} ({{ o.entretiens|filesizeformat }}), dont {{ nb_exportees }} déjà exportée{{ nb_exportees|pluralize }} · Tickets de carburant : {{ nb_tickets }} ({{ o.tickets|filesizeformat }}), dont {{ nb_tickets_exportes }} déjà exporté{{ nb_tickets_exportes|pluralize }}</small>
+  {% if o.alerte %}<div class="encart attention"><i data-lucide="siren"></i><div><b>Alarme :</b> les photos approchent de la limite. Faites l'étape 1 puis l'étape 2 ci-dessous.</div></div>{% endif %}
+</div></div>
+
+<div class="grille g-2" style="margin-top:16px">
+  <form method="post" action="{% url 'photos_exporter' %}" class="carte">{% csrf_token %}
+    <div class="carte-tete"><h2><i data-lucide="download"></i>1. Exporter les photos</h2></div>
+    <div class="carte-corps" style="display:grid;gap:10px">
+      <label><input type="radio" name="seulement" value="nouvelles" checked> Seulement les photos pas encore exportées</label>
+      <label><input type="radio" name="seulement" value="toutes"> Toutes les photos</label>
+      <label><input type="checkbox" name="tickets" checked> Avec les photos des tickets de carburant</label>
+      <button class="btn btn-primaire" type="submit"><i data-lucide="file-archive"></i>Télécharger le fichier ZIP</button>
+      <small>Enregistrez ensuite ce fichier sur votre disque dur, votre clé USB ou dans la mémoire du téléphone. Les photos sont rangées par véhicule et par date.</small>
+    </div>
+  </form>
+
+  <form method="post" action="{% url 'photos_liberer' %}" class="carte" onsubmit="return confirm('Retirer du serveur les photos déjà exportées ?')">{% csrf_token %}
+    <div class="carte-tete"><h2><i data-lucide="hard-drive"></i>2. Libérer la place (évacuation)</h2></div>
+    <div class="carte-corps" style="display:grid;gap:10px">
+      <p style="margin:0">Retire du serveur <b>uniquement les photos déjà exportées</b> ({{ nb_exportees }} photo{{ nb_exportees|pluralize }} et {{ nb_tickets_exportes }} ticket{{ nb_tickets_exportes|pluralize }}). Les autres restent.</p>
+      <label><input type="checkbox" name="confirme"> J'ai bien enregistré le fichier ZIP sur mon disque dur, ma clé USB ou mon téléphone</label>
+      <button class="btn btn-danger" type="submit" {% if not nb_exportees and not nb_tickets_exportes %}disabled{% endif %}><i data-lucide="trash-2"></i>Libérer la place</button>
+    </div>
+  </form>
+</div>
+
+<form method="post" action="{% url 'photos_importer' %}" enctype="multipart/form-data" class="carte" style="margin-top:16px">{% csrf_token %}
+  <div class="carte-tete"><h2><i data-lucide="upload"></i>Importer des photos (remettre un ZIP exporté)</h2></div>
+  <div class="carte-corps" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <input class="inp" type="file" name="zip" accept=".zip,application/zip" required style="max-width:360px">
+    <button class="btn" type="submit"><i data-lucide="upload"></i>Importer</button>
+    <small style="width:100%">Choisissez un fichier ZIP exporté depuis ce logiciel : les photos reviennent sur leur entretien ou leur ticket.</small>
+  </div>
+</form>
+{% endblock %}

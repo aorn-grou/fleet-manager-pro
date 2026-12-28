@@ -3,7 +3,7 @@ from django.contrib.auth.views import LogoutView
 from django.urls import include, path
 
 from core import views
-from interface import pwa
+from interface import photos, pwa
 
 urlpatterns = [
     path("manifest.webmanifest", pwa.manifeste, name="manifeste"),
@@ -17,5 +17,6 @@ urlpatterns = [
     path("securite/mot-de-passe/", views.changer_mot_de_passe, name="changer_mot_de_passe"),
     path("deconnexion/", LogoutView.as_view(next_page="connexion"), name="deconnexion"),
     path("admin/", admin.site.urls),
+    path("documents/<path:chemin>", photos.fichier, name="fichier_media"),
     path("", include("interface.urls")),
 ]
