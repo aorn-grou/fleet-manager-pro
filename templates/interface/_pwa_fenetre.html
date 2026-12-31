@@ -12,7 +12,7 @@
 (function(){
   var invite=null;
   function installee(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
-  if(installee())document.documentElement.classList.add('app'),document.addEventListener('DOMContentLoaded',function(){document.body.classList.add('app-installee')});
+  if(installee())document.documentElement.classList.add('app'),document.addEventListener('DOMContentLoaded',function(){document.body.classList.add('app-installee');document.querySelectorAll('.txt-installer').forEach(function(t){t.textContent="Application installée sur cet appareil"})});
   window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();invite=e;});
   window.addEventListener('appinstalled',function(){document.body.classList.add('app-installee');invite=null;});
   window.fmInstaller=function(){

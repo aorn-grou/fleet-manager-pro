@@ -26,6 +26,14 @@
   <main class="zone"><div class="carte">
     {% for m in messages %}<div class="alerte {% if m.tags == 'error' %}erreur{% elif m.tags == 'success' %}succes{% else %}info{% endif %}">{{ m }}</div>{% endfor %}
     {% block contenu %}{% endblock %}
+    <div class="installer-zone" id="installer-zone" style="margin-top:18px;text-align:center">
+      <button type="button" id="btn-installer-acces" onclick="fmInstallerAcces()" style="display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:12px;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font:inherit;font-weight:600;cursor:pointer">⬇ Installer l'application</button>
+      <div id="guide-installer" style="display:none;margin-top:12px;text-align:left;font-size:13.5px;line-height:1.55;color:#334155;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px">
+        <b>Ordinateur (Chrome ou Edge) :</b> icône « Installer » à droite de la barre d'adresse, ou menu ⋮ → « Caster, enregistrer et partager » → « Installer la page en tant qu'application ».<br>
+        <b>Android :</b> menu ⋮ de Chrome → « Ajouter à l'écran d'accueil » → « Installer ».<br>
+        <b>iPhone / iPad (Safari) :</b> bouton « Partager » → « Sur l'écran d'accueil » → « Ajouter ».
+      </div>
+    </div>
   </div></main>
 </div>
 <script>
@@ -34,6 +42,18 @@ document.querySelectorAll('form').forEach(function(f){f.addEventListener('submit
 var s=document.getElementById('id_question'),p=document.getElementById('bloc-perso');
 function maj(){if(s&&p){p.classList.toggle('cache',s.value!=='__autre__');}}if(s){s.addEventListener('change',maj);maj();}
 </script>
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){})}</script>
+<script>
+(function(){
+  var invite=null, z=document.getElementById('installer-zone');
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true){if(z)z.style.display='none';}
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();invite=e;});
+  window.addEventListener('appinstalled',function(){if(z)z.style.display='none';});
+  window.fmInstallerAcces=function(){
+    if(invite){invite.prompt();invite.userChoice.then(function(){invite=null});return}
+    var g=document.getElementById('guide-installer');g.style.display=g.style.display==='none'?'block':'none';
+  };
+  if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){})}
+})();
+</script>
 </body>
 </html>

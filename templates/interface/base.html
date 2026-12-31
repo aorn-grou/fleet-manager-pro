@@ -52,6 +52,7 @@
           <div class="deroulant">
             <a href="{% url 'question_secrete' %}"><i data-lucide="key-round"></i>Question secrète</a>
             <a href="{% url 'changer_mot_de_passe' %}"><i data-lucide="lock"></i>Changer mon mot de passe</a>
+            <a href="#" onclick="fmInstaller();return false"><i data-lucide="download"></i><span class="txt-installer">Installer l'application</span></a>
             {% if user.is_superuser %}<a href="/admin/"><i data-lucide="database"></i>Administration avancée</a>{% endif %}
             <hr>
             <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button type="submit"><i data-lucide="log-out"></i>Se déconnecter</button></form>
